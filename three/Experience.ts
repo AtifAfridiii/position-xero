@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { sampleCameraState } from '@/lib/sceneProgress';
-import { AssetManager, type TexturePack } from './AssetManager';
+import { PROJECTS } from '@/lib/constants';
+import { AssetManager } from './AssetManager';
 import { setupStudioLighting, type LightingRig } from './Lighting';
-import { buildEnvironment, type EnvironmentRig } from './objects/Environment';
-import { buildProjectGallery, type ProjectGalleryRig } from './objects/ProjectGallery';
+import { buildXeroScene, type XeroSceneRig } from './objects/XeroScene';
 
 export interface ExperienceOptions {
   container: HTMLElement;
@@ -38,15 +38,12 @@ export class Experience {
   private readonly lighting: LightingRig;
   private readonly reducedMotion: boolean;
 
-  private textures: TexturePack | null = null;
-  private env: EnvironmentRig | null = null;
-  private gallery: ProjectGalleryRig | null = null;
+  private xero: XeroSceneRig | null = null;
 
   private targetScroll = 0;
   private currentScroll = 0;
   private pointerX = 0;
   private pointerY = 0;
-  private revenueFactor = 1.0;
 
   private frameId = 0;
   private lastTime = 0;
@@ -82,8 +79,6 @@ export class Experience {
     this.renderer.setPixelRatio(
       this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2),
     );
-    this.renderer.shadowMap.enabled = !this.isSoftwareGl;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.setSize(width, height, false);
 
     this.renderer.domElement.style.width = '100%';
@@ -108,23 +103,21 @@ export class Experience {
 
   async init(): Promise<void> {
     try {
-      const [textures, models] = await Promise.all([
-        this.assets.loadTexturePack(),
-        this.assets.loadAllModels(this.isSoftwareGl),
-      ]);
-      if (this.disposed) {
-        textures.dispose();
-        return;
-      }
-      this.textures = textures;
-      this.env = buildEnvironment(textures, models);
-      this.scene.add(this.env.group);
-      this.applyCameraImmediate(this.targetScroll);
-      this.renderer.render(this.scene, this.camera);
-
-      this.gallery = await buildProjectGallery(this.assets, textures);
+      // Canvas-drawn lettering needs the display face loaded first.
+      await document.fonts.ready;
+      const faces = await Promise.all(
+        PROJECTS.map((p) =>
+          p.image
+            ? this.assets.loadShowcaseImage(p.image).catch(() =>
+                this.assets.createProceduralPlateTexture(p.index, p.name, p.categorySpec, p.accent),
+              )
+            : this.assets.createProceduralPlateTexture(p.index, p.name, p.categorySpec, p.accent),
+        ),
+      );
       if (this.disposed) return;
-      this.scene.add(this.gallery.group);
+      this.xero = buildXeroScene(faces, this.isSoftwareGl);
+      this.scene.add(this.xero.group);
+      this.xero.setAspect(this.camera.aspect);
 
       if (!this.isSoftwareGl) {
         this.renderer.compile(this.scene, this.camera);
@@ -173,15 +166,6 @@ export class Experience {
     }
   }
 
-  setRevenueFactor(annualRevenue: number): void {
-    // Normalize smoothly relative to default R135,000/yr
-    const norm = Math.max(0.35, Math.min(2.6, annualRevenue / 135000));
-    this.revenueFactor = norm;
-    if (this.isSoftwareGl) {
-      this.requestRender();
-    }
-  }
-
   private applyCameraImmediate(progress: number): void {
     const w = this.container.clientWidth || window.innerWidth;
     const state = sampleCameraState(progress, w);
@@ -197,42 +181,12 @@ export class Experience {
   }
 
   private updateSceneObjects(dt: number): void {
-    if (!this.env) return;
-    if (!this.reducedMotion) {
-      this.elapsed += dt;
-    }
-    const t = this.elapsed;
-
-    // Gentle ambient rotation & scroll response
-    this.env.radarRings.rotation.y = t * 0.08 + this.currentScroll * Math.PI;
-    this.env.heroMonolith.rotation.y = t * 0.18 + this.currentScroll * 2.2;
-    this.env.positionZeroRings.rotation.y = t * 0.28 + this.currentScroll * 3.5;
-    this.env.positionZeroRings.rotation.z = Math.sin(t * 0.4) * 0.08;
-
-    // CC0 models gently rotating on their pedestals
-    this.env.cameraPedestalTurntable.rotation.y = t * 0.35 + this.currentScroll * 2.5;
-    this.env.multimeterTurntable.rotation.y = -0.35 + Math.sin(t * 0.45) * 0.3;
-    this.env.laptopTurntable.rotation.y = 0.45 + Math.sin(t * 0.4) * 0.28;
-    this.env.circuitTurntable.rotation.y = -0.4 + t * 0.25;
-
-    // Warm rim light follows the camera depth smoothly
+    if (!this.xero) return;
+    if (!this.reducedMotion) this.elapsed += dt;
+    this.xero.update(this.currentScroll, this.elapsed);
+    this.renderer.setClearColor(this.xero.background);
+    (this.scene.fog as THREE.FogExp2).color.copy(this.xero.background);
     this.lighting.rimWarm.position.z = this.camera.position.z - 8;
-
-    // Dynamic revenue bars respond live to calculator input
-    for (let i = 0; i < this.env.revenueBars.length; i++) {
-      const bar = this.env.revenueBars[i];
-      const base = 0.85 + i * 0.45;
-      const targetScale = base * (0.45 + 0.55 * this.revenueFactor);
-      bar.scale.y = THREE.MathUtils.damp(bar.scale.y, targetScale, 6, dt || 0.016);
-    }
-
-    // Subtle floating motion on project showcase frames
-    if (this.gallery && !this.reducedMotion) {
-      for (let i = 0; i < this.gallery.frames.length; i++) {
-        const frame = this.gallery.frames[i];
-        frame.position.y = Math.sin(t * 0.7 + i * 0.9) * 0.06;
-      }
-    }
   }
 
   private afterDraw(cb: () => void): void {
@@ -306,6 +260,7 @@ export class Experience {
     const w = Math.max(1, this.container.clientWidth || window.innerWidth);
     const h = Math.max(1, this.container.clientHeight || window.innerHeight);
     this.camera.aspect = w / h;
+    this.xero?.setAspect(this.camera.aspect);
     const camState = sampleCameraState(this.currentScroll, w);
     this.camera.fov = camState.fov;
     this.camera.updateProjectionMatrix();
@@ -323,9 +278,7 @@ export class Experience {
     this.resizeObserver?.disconnect();
     this.renderer.domElement.removeEventListener('webglcontextlost', this.handleContextLost);
 
-    this.gallery?.dispose();
-    this.env?.dispose();
-    this.textures?.dispose();
+    this.xero?.dispose();
     this.assets.dispose();
     this.lighting.dispose();
     this.renderer.dispose();

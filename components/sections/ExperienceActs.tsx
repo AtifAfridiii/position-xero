@@ -1,364 +1,386 @@
-'use client';
+"use client";
 
-import { ArrowDown, ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight } from "lucide-react";
 import {
   CORE_SERVICES,
   METHOD_STEPS,
   NEWS_ITEMS,
   POSITION_ZERO_STATEMENTS,
   PROJECTS,
-} from '@/lib/constants';
-import type { RevenueInputs } from '@/lib/calculator';
-import { RevenueCalculator } from './RevenueCalculator';
+} from "@/lib/constants";
+import type { RevenueInputs } from "@/lib/calculator";
+import { RevenueCalculator } from "./RevenueCalculator";
 
 interface ExperienceActsProps {
   calcInputs: RevenueInputs;
   onCalcChange: (next: RevenueInputs) => void;
 }
 
-export function ExperienceActs({ calcInputs, onCalcChange }: ExperienceActsProps) {
+// Runway lengths follow the reference (25,030px at a 900px viewport ≈ 27.8 screens),
+// so the copy lines up with the scroll-driven 3D beats in lib/sceneProgress.ts.
+const pin = "sticky top-0 flex h-[100svh] w-full";
+const wrap = "mx-auto w-full max-w-[1440px] px-6 md:px-[72px]";
+const mono = "font-mono-tech uppercase";
+// Tall blocks (calculator, method) only pin where they fit the viewport.
+const pinMd = "top-0 flex min-h-[100svh] w-full md:sticky md:h-[100svh]";
+
+export function ExperienceActs({
+  calcInputs,
+  onCalcChange,
+}: ExperienceActsProps) {
   return (
     <div id="experience-runway" className="relative z-[10]">
-      {/* ── ACT 1: DEMAND (Hero + 16 km statement + Specialists) ── */}
+      {/* ── DEMAND · key visual: XERO title, Specialists + News ── */}
       <section
         id="act-demand"
         aria-label="Introduction"
-        className="relative flex min-h-screen flex-col justify-between px-6 pt-28 pb-24 md:px-14 md:pt-36 md:pb-24 bg-[linear-gradient(180deg,rgba(5,7,10,0.82)_0%,rgba(5,7,10,0.72)_58%,rgba(5,7,10,0.34)_100%)] lg:bg-[linear-gradient(90deg,rgba(5,7,10,0.86)_0%,rgba(5,7,10,0.52)_50%,rgba(5,7,10,0.06)_100%)]"
+        className="relative h-[111vh]"
       >
-        <div className="mx-auto grid w-full max-w-[1440px] flex-1 grid-cols-1 items-end gap-10 lg:grid-cols-12 lg:items-center">
-          <div className="lg:col-span-7 bg-[#05070A]/62 p-5 sm:p-6 lg:bg-transparent lg:p-0">
-            <h1 className="font-display text-[36px] font-bold leading-[1.03] tracking-[-0.025em] text-[#F2F5F7] sm:text-[52px] lg:text-[64px] text-balance">
-              Web design and SEO for South African businesses
-            </h1>
-            <p className="mt-6 max-w-xl text-[16px] leading-[1.6] text-[#D6DDE3] md:text-[17px]">
-              For South African service businesses: websites that turn visitors into
-              enquiries, and SEO that gets you found on Google and in AI answers. Ads
-              for leads sooner.
-            </p>
-
-            <ul
-              aria-label="Core disciplines"
-              className="font-mono-tech mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] tracking-[0.14em] text-[#2EE6FF]"
-            >
-              <li>WEB DEVELOPMENT</li>
-              <li aria-hidden="true" className="text-[#4E5A65]">
-                ·
-              </li>
-              <li>SEARCH &amp; AI VISIBILITY</li>
-              <li aria-hidden="true" className="text-[#4E5A65]">
-                ·
-              </li>
-              <li>LEAD SYSTEMS</li>
-            </ul>
-
-            <p className="mt-6 max-w-lg text-[14px] leading-relaxed text-[#A3AEB8]">
-              Position zero is the answer above the answers: the snippet Google reads
-              out, the source ChatGPT names.
-            </p>
-
-            <div className="mt-8 flex flex-wrap items-center gap-5">
+        <div className={`${pin} items-end pb-14 md:pb-[50px]`}>
+          <div
+            className={`${wrap} flex flex-col gap-8 md:flex-row md:items-end md:justify-between`}
+          >
+            <div className="max-w-md">
+              <span
+                aria-hidden="true"
+                className="mb-3 block h-px w-[130px] bg-[#FF6A1F]"
+              />
+              <p
+                className={`${mono} text-[11px] tracking-[0.22em] text-[#D6DDE3]`}
+              >
+                Specialists in
+              </p>
+              <p className="font-display mt-3 text-[40px] font-bold leading-[1.05] tracking-[-0.02em] md:text-[48px]">
+                Web design{" "}
+                <span className="block text-[#2EE6FF]">and SEO.</span>
+              </p>
+              <p className="mt-4 text-[15px] leading-[1.6] text-[#D6DDE3]">
+                Websites that bring in enquiries, and search work that gets you
+                found.
+              </p>
               <a
                 href="#final-cta"
-                className="inline-flex items-center gap-2 bg-[#F2F5F7] px-5 py-3 text-sm font-semibold text-[#05070A] transition-colors hover:bg-[#2EE6FF]"
+                className="font-mono-tech mt-6 inline-flex rounded-full bg-[#FF6A1F] px-6 py-3 text-[12px] tracking-[0.1em] text-[#05070A] md:hidden"
+              >
+                See the packages
+              </a>
+            </div>
+            <p
+              className={`${mono} hidden self-end pb-16 text-[11px] tracking-[0.3em] text-[#D6DDE3] lg:block`}
+            >
+              Scroll to explore
+            </p>
+            <aside
+              aria-label="Latest news"
+              className="hidden w-full max-w-[360px] bg-[#05070A]/80 p-4 md:block"
+            >
+              <p
+                className={`${mono} text-[13px] font-medium tracking-[0.2em] text-[#2EE6FF]`}
+              >
+                News
+              </p>
+              <ul className="divide-y divide-[rgba(242,245,247,0.12)]">
+                {NEWS_ITEMS.map((item) => (
+                  <li key={item.title} className="py-2.5">
+                    <p className="font-mono-tech text-[11px] tabular-nums tracking-[0.08em] text-[#A3AEB8]">
+                      {item.date}
+                    </p>
+                    <a
+                      href={item.href}
+                      className="mt-1 block text-[13px] leading-snug text-[#F2F5F7] hover:text-[#2EE6FF]"
+                    >
+                      {item.title}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </aside>
+          </div>
+        </div>
+      </section>
+
+      {/* ── Hero copy, then the 16 km statement while WORKS drifts on the wall ── */}
+      <section aria-label="What we do" className="relative h-[130vh]">
+        <div className={`${pin} items-center`}>
+          <div className={wrap}>
+            <div data-reveal className="max-w-[520px]">
+              <h1 className="font-display text-[34px] font-bold leading-[1.02] tracking-[-0.02em] text-[#F2F5F7] md:text-[63px]">
+                Web design and SEO{" "}
+                <span className="block text-[#2EE6FF]">
+                  for South African businesses
+                </span>
+              </h1>
+              <p className="mt-6 text-[15px] leading-[1.7] text-[#D6DDE3]">
+                For South African service businesses: websites that turn
+                visitors into enquiries, and SEO that gets you found on Google
+                and in AI answers. Ads for leads sooner.
+              </p>
+              <ul
+                aria-label="Core disciplines"
+                className={`${mono} mt-6 flex flex-wrap gap-6 text-[10px] tracking-[0.2em] text-[#D6DDE3]`}
+              >
+                {[
+                  ["Web development", "#FF6A1F"],
+                  ["Search & AI visibility", "#2EE6FF"],
+                  ["Lead systems", "#74818C"],
+                ].map(([label, color]) => (
+                  <li
+                    key={label}
+                    className="border-t pt-2.5"
+                    style={{ borderColor: color }}
+                  >
+                    {label}
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-6 text-[13px] leading-[1.7] text-[#A3AEB8]">
+                Position zero is the answer above the answers: the snippet
+                Google reads out, the source ChatGPT names.
+              </p>
+              <a
+                href="#final-cta"
+                className="font-mono-tech mt-6 inline-flex rounded-full bg-[#FF6A1F] px-6 py-3 text-[12px] tracking-[0.14em] text-[#05070A] transition-colors hover:bg-[#F2F5F7]"
               >
                 Your website built free: see the packages
               </a>
-              <a
-                href="#act-proof"
-                className="font-mono-tech inline-flex items-center gap-1.5 text-[11px] tracking-[0.12em] text-[#A3AEB8] transition-colors hover:text-[#F2F5F7]"
-              >
-                Scroll to explore
-                <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
-              </a>
             </div>
           </div>
-
-          {/* Right-column Latest News rail echoing the reference hero */}
-          <aside
-            aria-label="Latest news"
-            className="lg:col-span-4 lg:col-start-9 border border-[rgba(242,245,247,0.12)] bg-[#05070A]/84 p-5"
-          >
-            <p className="font-mono-tech border-b border-[rgba(242,245,247,0.1)] pb-2.5 text-[11px] uppercase tracking-[0.16em] text-[#A3AEB8]">
-              News
-            </p>
-            <ul className="divide-y divide-[rgba(242,245,247,0.08)]">
-              {NEWS_ITEMS.map((item) => (
-                <li key={item.title} className="py-3">
-                  <p className="font-mono-tech text-[10px] tabular-nums tracking-[0.08em] text-[#74818C]">
-                    {item.date}
-                  </p>
-                  <a
-                    href={item.href}
-                    className="mt-1 block text-[13px] leading-snug text-[#D6DDE3] transition-colors hover:text-[#2EE6FF]"
-                  >
-                    {item.title}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </aside>
         </div>
       </section>
 
-      {/* 16 km local search statement */}
-      <section className="flex min-h-[78vh] items-center px-6 py-24 md:px-14">
-        <div className="mx-auto w-full max-w-[1440px]">
-          <div className="max-w-3xl bg-[#05070A]/76 p-6 md:p-10 border-t border-b border-[rgba(242,245,247,0.12)]">
-            <p className="font-display text-2xl font-semibold leading-[1.28] tracking-[-0.015em] text-[#F2F5F7] sm:text-4xl text-balance">
-              Right now, someone within 16 km of you is searching for exactly what you
-              do. They’ll call whoever looks like the answer. Today that’s an ad, a map
-              pin, and increasingly a sentence an AI wrote about your competitor.
-            </p>
-            <p className="font-mono-tech mt-8 text-[12px] tracking-[0.16em] text-[#FF6A1F]">
-              POSITION ZERO IS WHERE THAT DECISION GETS MADE
-            </p>
+      <section aria-label="Local search" className="relative h-[130vh]">
+        <div className={`${pin} items-center`}>
+          <div className={wrap}>
+            <div data-reveal className="max-w-[560px] bg-[#05070A]/70 py-6">
+              <p className="font-display text-[22px] font-semibold leading-[1.3] tracking-[-0.01em] md:text-[28px]">
+                Right now, someone within 16 km of you is searching for exactly
+                what you do. They’ll call whoever looks like the answer. Today
+                that’s an ad, a map pin, and increasingly a sentence an AI wrote
+                about your competitor.
+              </p>
+              <p
+                className={`${mono} mt-6 text-[11px] tracking-[0.2em] text-[#FF6A1F]`}
+              >
+                Position zero is where that decision gets made
+              </p>
+            </div>
           </div>
         </div>
       </section>
 
-      {/* Specialists introduction */}
-      <section className="flex min-h-[64vh] items-center px-6 py-20 md:px-14">
-        <div className="mx-auto w-full max-w-[1440px]">
-          <div className="max-w-xl bg-[#05070A]/72 p-6 md:p-8">
-            <p className="font-mono-tech text-[11px] uppercase tracking-[0.16em] text-[#A3AEB8]">
-              Specialists in
-            </p>
-            <h2 className="font-display mt-2 text-4xl font-bold leading-[1.06] tracking-[-0.02em] text-[#F2F5F7] sm:text-5xl">
-              Web design and SEO.
-            </h2>
-            <p className="mt-4 text-base leading-relaxed text-[#D6DDE3]">
-              Websites that bring in enquiries, and search work that gets you found.
-            </p>
+      {/* ── PROOF · the X mark turns once per project; one caption shows at a time ── */}
+      <section id="act-proof" aria-label="Selected work" className="relative">
+        <div className="sticky top-0 h-[100svh]">
+          <div className={`${wrap} relative pt-[150px]`}>
             <a
-              href="#final-cta"
-              className="mt-6 inline-flex items-center gap-2 border border-[rgba(242,245,247,0.28)] px-5 py-2.5 text-sm font-medium text-[#F2F5F7] transition-colors hover:border-[#2EE6FF] hover:text-[#2EE6FF]"
+              href="#act-proof"
+              className={`${mono} inline-flex items-center gap-2 text-[10px] tracking-[0.22em] text-[#D6DDE3]`}
             >
-              See the packages
+              Selected work{" "}
+              <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
             </a>
-          </div>
-        </div>
-      </section>
-
-      {/* ── ACT 2: PROOF (7 Featured Projects along the 3D Z-corridor) ── */}
-      <section id="act-proof" aria-label="Selected work showcase" className="py-12">
-        <div className="mx-auto mb-10 max-w-[1440px] px-6 md:px-14">
-          <p className="font-mono-tech text-[11px] tracking-[0.18em] text-[#2EE6FF]">
-            SELECTED WORK · 01 — 07
-          </p>
-        </div>
-
-        <div className="space-y-24 md:space-y-36">
-          {PROJECTS.map((project) => {
-            const alignRight = project.side === 'right';
-            return (
+            {PROJECTS.map((project) => (
               <article
                 key={project.id}
                 id={`project-${project.id}`}
-                className="flex min-h-[68vh] items-center px-6 md:px-14"
+                data-work
+                className="px-work absolute top-[180px] max-w-[540px] bg-[#05070A]/55 py-3"
               >
-                <div className="mx-auto flex w-full max-w-[1440px]">
-                  <div
-                    className={`w-full max-w-[520px] px-6 py-7 md:px-8 md:py-8 ${
-                      alignRight ? 'ml-auto px-scrim-right' : 'mr-auto px-scrim-left'
-                    }`}
+                <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                  <span
+                    aria-hidden="true"
+                    className="h-8 w-[3px] self-center bg-[#FF6A1F]"
+                  />
+                  <span className="font-display text-[26px] font-semibold tracking-[-0.01em] md:text-[34px]">
+                    {project.categoryLead}
+                  </span>
+                  <span
+                    className={`${mono} text-[10px] tracking-[0.22em] text-[#A3AEB8]`}
                   >
-                    <p className="font-mono-tech flex flex-wrap items-center gap-x-2 text-[11px] tracking-[0.08em] text-[#A3AEB8]">
-                      <span
-                        className="font-medium tabular-nums"
-                        style={{ color: project.accent }}
-                      >
-                        {project.index}
-                      </span>
-                      <span aria-hidden="true">/</span>
-                      <span className="text-[#F2F5F7]">{project.categoryLead}</span>
-                      <span aria-hidden="true">—</span>
-                      <span>{project.categorySpec}</span>
-                    </p>
-
-                    <h2 className="font-display mt-3 text-[34px] font-semibold leading-[1.06] tracking-[-0.02em] text-[#F2F5F7] md:text-[42px]">
-                      <a
-                        href={project.href}
-                        target={project.href.startsWith('http') ? '_blank' : undefined}
-                        rel={
-                          project.href.startsWith('http')
-                            ? 'noopener noreferrer'
-                            : undefined
-                        }
-                        className="inline-flex items-center gap-2 transition-colors hover:text-[#2EE6FF]"
-                      >
-                        <span>{project.name}</span>
-                        {project.href.startsWith('http') && (
-                          <ArrowUpRight className="h-5 w-5 text-[#74818C]" aria-hidden="true" />
-                        )}
-                      </a>
-                    </h2>
-
-                    <p className="mt-4 text-[15px] leading-[1.6] text-[#D6DDE3]">
-                      {project.description}
-                    </p>
-
-                    <ul className="font-mono-tech mt-5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#74818C]">
-                      {project.tags.map((tag, i) => (
-                        <li key={tag} className="inline-flex items-center gap-3">
-                          {i > 0 && <span aria-hidden="true">·</span>}
-                          <span>{tag}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                </div>
+                    {project.categorySpec}
+                  </span>
+                </p>
+                <h2 className="font-display mt-3 text-[32px] font-semibold leading-[1.1] tracking-[-0.015em] md:text-[40px]">
+                  {project.href.startsWith("http") ? (
+                    <a
+                      href={project.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="hover:text-[#2EE6FF]"
+                    >
+                      {project.name}
+                    </a>
+                  ) : (
+                    project.name
+                  )}
+                </h2>
+                <p className="mt-3 text-[15px] leading-[1.6] text-[#D6DDE3]">
+                  {project.description}
+                </p>
+                <ul className="font-mono-tech mt-4 flex flex-wrap gap-2 text-[12px] text-[#D6DDE3]">
+                  {project.tags.map((tag) => (
+                    <li
+                      key={tag}
+                      className="rounded-[3px] border border-[rgba(242,245,247,0.35)] px-2.5 py-1"
+                    >
+                      {tag}
+                    </li>
+                  ))}
+                </ul>
               </article>
-            );
-          })}
+            ))}
+          </div>
         </div>
+        {/* Scroll length: one beat per project (spacers drive the active caption) */}
+        {PROJECTS.map((project) => (
+          <div key={project.id} data-work-beat className="h-[90vh]" />
+        ))}
+        <div aria-hidden="true" className="h-[40vh]" />
       </section>
 
-      {/* ── ACT 3: POSITION ZERO ── */}
+      {/* ── POSITION ZERO · light grid ── */}
       <section
         id="act-position-zero"
         aria-label="Position zero"
-        className="flex min-h-[115vh] items-center px-6 py-28 md:px-14"
+        className="relative h-[310vh] text-[#10161C]"
       >
-        <div className="mx-auto w-full max-w-[1440px]">
-          <div className="max-w-3xl bg-[#05070A]/78 p-7 md:p-12 border-t border-b border-[rgba(242,245,247,0.14)]">
-            <h2 className="font-display text-4xl font-bold tracking-[-0.025em] text-[#F2F5F7] sm:text-6xl">
+        <div className={`${pin} items-start pt-[130px]`}>
+          <div className={wrap} data-reveal>
+            <h2 className="font-display text-[44px] font-bold leading-none tracking-[-0.03em] md:text-[72px]">
               POSITION ZERO
             </h2>
-            <div className="mt-10 space-y-6">
+            <ol className="mt-16 max-w-[470px]">
               {POSITION_ZERO_STATEMENTS.map((item) => (
-                <div
-                  key={item.num}
-                  className="flex items-baseline gap-6 border-b border-[rgba(242,245,247,0.1)] pb-5"
-                >
-                  <span className="font-mono-tech text-sm tabular-nums text-[#2EE6FF]">
+                <li key={item.num} className="flex items-baseline gap-5">
+                  <span className="font-mono-tech w-4 text-[11px] tracking-[0.1em] text-[#FF6A1F]">
                     {item.num}
                   </span>
-                  <p className="font-display text-2xl font-semibold tracking-tight text-[#F2F5F7] sm:text-3xl">
+                  <p className="font-display flex-1 border-t border-[rgba(16,22,28,0.2)] py-4 text-[22px] font-semibold tracking-[-0.01em] md:text-[28px]">
                     {item.text}
                   </p>
-                </div>
+                </li>
               ))}
-            </div>
-            <p className="mt-8 max-w-xl text-base leading-relaxed text-[#D6DDE3]">
-              Position zero is the answer above the answers. That’s where we put service
-              businesses.
+            </ol>
+            <p className="mt-8 max-w-[380px] text-[14px] leading-[1.6] text-[#1A2129]">
+              Position zero is the answer above the answers. That’s where we put
+              service businesses.
             </p>
           </div>
         </div>
       </section>
 
-      {/* ── ACT 4: REVENUE CALCULATOR ── */}
+      {/* ── CALCULATOR ── */}
       <section
         id="act-calculator"
         aria-label="Revenue calculator"
-        className="flex min-h-[105vh] scroll-mt-12 items-center px-6 pt-28 pb-24 md:px-14"
+        className="relative h-[260vh] text-[#10161C]"
       >
-        <div className="mx-auto flex w-full max-w-[1440px] justify-center lg:justify-start">
+        <div
+          className={`${pinMd} items-center justify-center pt-28 pb-24`}
+        >
           <RevenueCalculator inputs={calcInputs} onChange={onCalcChange} />
         </div>
       </section>
 
-      {/* ── ACT 5: METHOD (The First 90 Days) ── */}
+      {/* ── METHOD · the first 90 days ── */}
       <section
         id="act-method"
         aria-label="The first 90 days"
-        className="flex min-h-[115vh] items-center px-6 py-28 md:px-14"
+        className="relative h-[330vh] text-[#10161C]"
       >
-        <div className="mx-auto w-full max-w-[1440px]">
-          <div className="max-w-4xl bg-[#05070A]/80 p-7 md:p-12 border border-[rgba(242,245,247,0.12)]">
-            <h2 className="font-display text-3xl font-bold tracking-[-0.025em] text-[#F2F5F7] sm:text-5xl">
+        <div className={`${pinMd} items-start pt-[130px]`}>
+          <div className={wrap} data-reveal>
+            <h2 className="font-display text-[40px] font-bold leading-none tracking-[-0.03em] md:text-[72px]">
               THE FIRST 90 DAYS
             </h2>
-            <div className="mt-10 grid grid-cols-1 gap-8 md:grid-cols-3">
+            <div className="mt-16 grid max-w-[1100px] grid-cols-1 gap-8 md:grid-cols-3 md:gap-10">
               {METHOD_STEPS.map((step) => (
-                <div
-                  key={step.kicker}
-                  className="border-t border-[rgba(242,245,247,0.2)] pt-5"
-                >
-                  <p className="font-mono-tech text-[11px] tracking-[0.14em] text-[#FF6A1F]">
+                <div key={step.kicker}>
+                  <p className="font-mono-tech border-b border-[rgba(16,22,28,0.25)] pb-3 text-[11px] font-medium tracking-[0.2em] text-[#FF6A1F]">
                     {step.kicker}
                   </p>
-                  <p className="mt-3 text-[15px] leading-[1.6] text-[#D6DDE3]">
-                    {step.body}
-                  </p>
+                  <p className="mt-4 text-[15px] leading-[1.75]">{step.body}</p>
                 </div>
               ))}
             </div>
-            <p className="mt-10 font-mono-tech text-[12px] tracking-[0.06em] text-[#A3AEB8]">
+            <p className="mt-14 text-[14px]">
               Written down before you sign. No twelve-month lock-in.
             </p>
           </div>
         </div>
       </section>
 
-      {/* ── ACT 6: SERVICES & COGNEXA ── */}
+      {/* ── SERVICES ── */}
       <section
         id="act-services"
         aria-label="Core services"
-        className="px-6 py-24 md:px-14 md:py-32"
+        className="relative"
       >
-        <div className="mx-auto max-w-[1440px] space-y-20">
-          <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
-            {CORE_SERVICES.map((svc) => (
-              <article
-                key={svc.kicker}
-                className="border border-[rgba(242,245,247,0.14)] bg-[#05070A]/84 p-8 md:p-11"
-              >
-                <p
-                  className="font-mono-tech text-[11px] tracking-[0.15em]"
-                  style={{ color: svc.accent }}
-                >
-                  {svc.kicker}
-                </p>
-                <h2 className="font-display mt-3 text-[32px] font-bold leading-[1.08] tracking-[-0.02em] text-[#F2F5F7] md:text-[42px]">
-                  {svc.title}
-                </h2>
-                <p className="mt-5 text-[15px] leading-[1.65] text-[#D6DDE3]">
-                  {svc.body}
-                </p>
-                <p className="mt-6 border-t border-[rgba(242,245,247,0.1)] pt-5 text-sm font-medium text-[#F2F5F7]">
-                  {svc.closing}
-                </p>
-              </article>
-            ))}
-          </div>
+        <div aria-hidden="true" className="h-[100vh]" />
+        {CORE_SERVICES.map((svc) => (
+          <article key={svc.kicker} className="h-[225vh]">
+            <div className={`${pin} items-end pb-36`}>
+              <div className={wrap}>
+                <div data-reveal className="max-w-[640px]">
+                  <p
+                    className={`${mono} border-l-2 pl-3 text-[11px] tracking-[0.22em] text-[#A3AEB8]`}
+                    style={{ borderColor: svc.accent }}
+                  >
+                    {svc.kicker}
+                  </p>
+                  <h2 className="font-display mt-5 text-[34px] font-bold leading-[1.05] tracking-[-0.02em] md:text-[43px]">
+                    {svc.title}
+                  </h2>
+                  <p className="mt-6 text-[15px] leading-[1.75] text-[#D6DDE3]">
+                    {svc.body}
+                  </p>
+                  <p className="font-mono-tech mt-6 max-w-[330px] text-[11px] leading-[1.8] tracking-[0.2em] text-[#74818C]">
+                    {svc.closing}
+                  </p>
+                </div>
+              </div>
+            </div>
+          </article>
+        ))}
 
-          <div
-            id="cognexa"
-            className="border border-[rgba(46,230,255,0.28)] bg-[#05070A]/88 p-8 md:p-12"
-          >
-            <h2 className="font-mono-tech text-[11px] uppercase tracking-[0.2em] text-[#2EE6FF]">
-              Where our AI search work comes from
-            </h2>
-            <div className="mt-5 flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
-              <div className="max-w-2xl">
+        {/* Cognexa */}
+        <div id="cognexa" className="h-[190vh]">
+          <div className={`${pin} items-center`}>
+            <div className={wrap} data-reveal>
+              <h2
+                className={`${mono} text-[11px] tracking-[0.24em] text-[#2EE6FF]`}
+              >
+                Where our AI search work comes from
+              </h2>
+              <a
+                href="https://www.cognexa.co.za"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-display mt-4 inline-flex items-center gap-2 text-[48px] font-bold tracking-[-0.02em] text-[#2EE6FF] md:text-[72px]"
+              >
+                Cognexa
+              </a>
+              <p className="mt-5 max-w-[620px] text-[16px] leading-[1.7] text-[#D6DDE3]">
+                We build AI systems for a living. That’s our second company,{" "}
                 <a
                   href="https://www.cognexa.co.za"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="font-display inline-flex items-center gap-2 text-4xl font-bold tracking-tight text-[#F2F5F7] transition-colors hover:text-[#2EE6FF] sm:text-5xl"
+                  className="underline underline-offset-4 hover:text-[#2EE6FF]"
                 >
-                  Cognexa
-                  <ArrowUpRight className="h-7 w-7 text-[#2EE6FF]" aria-hidden="true" />
+                  cognexa.co.za
                 </a>
-                <p className="mt-4 text-[16px] leading-[1.65] text-[#D6DDE3]">
-                  We build AI systems for a living. That’s our second company,{' '}
-                  <a
-                    href="https://www.cognexa.co.za"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="underline decoration-[#2EE6FF]/60 underline-offset-4 transition-colors hover:text-[#2EE6FF]"
-                  >
-                    cognexa.co.za
-                  </a>
-                  . It’s why optimising for AI search (ChatGPT, Perplexity, Google AI
-                  Overviews) ships with every engagement here instead of appearing as a
-                  line item.
-                </p>
-              </div>
-              <p className="font-mono-tech text-[11px] tracking-[0.14em] text-[#A3AEB8]">
-                AUTOMATION · AI SEARCH OPTIMISATION · CUSTOM AI BUILDS
+                . It’s why optimising for AI search (ChatGPT, Perplexity, Google
+                AI Overviews) ships with every engagement here instead of
+                appearing as a line item.
               </p>
+              <ul
+                className={`${mono} mt-6 flex flex-wrap gap-6 text-[11px] tracking-[0.2em] text-[#A3AEB8]`}
+              >
+                <li>Automation</li>
+                <li>AI search optimisation</li>
+                <li>Custom AI builds</li>
+              </ul>
             </div>
           </div>
         </div>

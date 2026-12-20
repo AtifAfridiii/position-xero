@@ -42,6 +42,20 @@
   }
 }
 
+/* UI chrome (header, chapter rail) flips with the light grid act */
+[data-tone] {
+  --ui-fg: #f2f5f7;
+  --ui-muted: #a3aeb8;
+  --ui-rule: rgba(242, 245, 247, 0.3);
+  --ui-accent: #2ee6ff;
+}
+[data-tone="light"] {
+  --ui-fg: #10161c;
+  --ui-muted: #3a454f;
+  --ui-rule: rgba(16, 22, 28, 0.6);
+  --ui-accent: #ff6a1f;
+}
+
 .font-display {
   font-family: var(--font-display-stack);
 }
@@ -65,7 +79,7 @@ input[type="range"].px-slider {
 }
 
 input[type="range"].px-slider:focus-visible {
-  outline: 1.5px solid #0284c7;
+  outline: 1.5px solid #ff6a1f;
   outline-offset: 4px;
   border-radius: 9999px;
 }
@@ -78,11 +92,11 @@ input[type="range"].px-slider::-webkit-slider-runnable-track {
 input[type="range"].px-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 18px;
-  height: 18px;
-  margin-top: -8px;
+  width: 14px;
+  height: 14px;
+  margin-top: -6px;
   border-radius: 9999px;
-  background: #10161c;
+  background: #ff6a1f;
   border: 2px solid #f2f5f7;
   box-shadow: 0 0 0 1px rgba(16, 22, 28, 0.35);
   transition: transform 0.15s ease, background-color 0.15s ease;
@@ -90,14 +104,14 @@ input[type="range"].px-slider::-webkit-slider-thumb {
 
 input[type="range"].px-slider:hover::-webkit-slider-thumb {
   transform: scale(1.12);
-  background: #0284c7;
+  background: #10161c;
 }
 
 input[type="range"].px-slider::-moz-range-thumb {
-  width: 18px;
-  height: 18px;
+  width: 14px;
+  height: 14px;
   border-radius: 9999px;
-  background: #10161c;
+  background: #ff6a1f;
   border: 2px solid #f2f5f7;
   box-shadow: 0 0 0 1px rgba(16, 22, 28, 0.35);
   transition: transform 0.15s ease, background-color 0.15s ease;
@@ -130,4 +144,17 @@ input[type="range"].px-slider::-moz-range-thumb {
   html {
     scroll-behavior: auto;
   }
+}
+
+/* Project captions share one pinned layer; ScrollTrigger toggles the active one. */
+.px-work {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(16px);
+  transition: opacity 0.45s ease, transform 0.45s ease, visibility 0.45s;
+}
+.px-work.is-active {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
 }

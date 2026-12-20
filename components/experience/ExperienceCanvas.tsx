@@ -10,7 +10,6 @@ gsap.registerPlugin(ScrollTrigger);
 
 interface ExperienceCanvasProps {
   runwaySelector: string;
-  revenueAnnual: number;
   onScrollProgress: (progress: number) => void;
   onLoadProgress: (percent: number, label: string) => void;
   onReady: () => void;
@@ -18,7 +17,6 @@ interface ExperienceCanvasProps {
 
 export function ExperienceCanvas({
   runwaySelector,
-  revenueAnnual,
   onScrollProgress,
   onLoadProgress,
   onReady,
@@ -91,11 +89,6 @@ export function ExperienceCanvas({
       experienceRef.current = null;
     };
   }, [runwaySelector, reducedMotion]);
-
-  // Keep 3D Revenue bars synchronized with calculator slider changes without re-mounting WebGL
-  useEffect(() => {
-    experienceRef.current?.setRevenueFactor(revenueAnnual);
-  }, [revenueAnnual]);
 
   if (webglFailed) {
     return (

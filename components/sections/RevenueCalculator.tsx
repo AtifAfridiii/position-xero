@@ -33,15 +33,15 @@ export function RevenueCalculator({ inputs, onChange }: RevenueCalculatorProps) 
   return (
     <div
       id="calculator-panel"
-      className="w-full max-w-[620px] border border-[rgba(16,22,28,0.12)] bg-[#F2F5F7] p-6 text-[#10161C] shadow-2xl md:p-8"
+      className="w-full max-w-[560px] px-6 text-center text-[#10161C] md:px-0"
     >
-      <p className="font-mono-tech text-[11px] font-medium tracking-[0.18em] text-[#4E5A65]">
-        FREE TOOL
+      <p className="font-mono-tech text-[10px] font-medium tracking-[0.3em] text-[#FF6A1F]">
+        FREE—TOOL
       </p>
-      <h2 className="font-display mt-2 text-[24px] font-bold leading-[1.12] tracking-[-0.02em] text-[#10161C] md:text-[29px] text-balance">
+      <h2 className="font-display mx-auto mt-2 max-w-[320px] text-[24px] font-semibold leading-[1.15] tracking-[-0.02em] text-[#10161C] md:text-[26px]">
         How much revenue are missed leads costing you?
       </h2>
-      <p className="mt-2 text-[14px] leading-relaxed text-[#3A454F]">
+      <p className="mx-auto mt-3 max-w-[350px] text-[14px] leading-[1.65] text-[#1A2129]">
         Set your own three numbers to see what a month of qualified leads would be
         worth to your business.
       </p>
@@ -49,17 +49,17 @@ export function RevenueCalculator({ inputs, onChange }: RevenueCalculatorProps) 
       <div className="mt-5 space-y-4">
         {/* Slider 1: Customer Value */}
         <div>
-          <div className="flex items-baseline justify-between gap-4">
+          <div className="flex flex-col items-center gap-0.5">
             <label
               htmlFor="calc-customer-value"
-              className="text-sm font-medium text-[#10161C]"
+              className="text-[13px] text-[#10161C]"
             >
               What’s a new customer worth to you?
             </label>
             <output
               htmlFor="calc-customer-value"
               data-testid="calc-value-output"
-              className="font-mono-tech text-base font-medium tabular-nums text-[#10161C]"
+              className="font-display text-[20px] font-bold tabular-nums text-[#10161C]"
             >
               {formatZar(inputs.customerValue)}
             </output>
@@ -67,7 +67,7 @@ export function RevenueCalculator({ inputs, onChange }: RevenueCalculatorProps) 
           <div
             className="mt-3 flex h-4 items-center"
             style={{
-              backgroundImage: `linear-gradient(to right, #10161C 0%, #10161C ${valuePct}%, rgba(16,22,28,0.18) ${valuePct}%, rgba(16,22,28,0.18) 100%)`,
+              backgroundImage: `linear-gradient(to right, #FF6A1F 0%, #FF6A1F ${valuePct}%, rgba(16,22,28,0.18) ${valuePct}%, rgba(16,22,28,0.18) 100%)`,
               backgroundSize: '100% 2px',
               backgroundRepeat: 'no-repeat',
               backgroundPosition: 'center',
@@ -94,17 +94,17 @@ export function RevenueCalculator({ inputs, onChange }: RevenueCalculatorProps) 
 
         {/* Slider 2: Monthly Leads */}
         <div>
-          <div className="flex items-baseline justify-between gap-4">
+          <div className="flex flex-col items-center gap-0.5">
             <label
               htmlFor="calc-monthly-leads"
-              className="text-sm font-medium text-[#10161C]"
+              className="text-[13px] text-[#10161C]"
             >
               How many qualified leads a month?
             </label>
             <output
               htmlFor="calc-monthly-leads"
               data-testid="calc-leads-output"
-              className="font-mono-tech text-base font-medium tabular-nums text-[#10161C]"
+              className="font-display text-[20px] font-bold tabular-nums text-[#10161C]"
             >
               {inputs.monthlyLeads}
             </output>
@@ -112,7 +112,7 @@ export function RevenueCalculator({ inputs, onChange }: RevenueCalculatorProps) 
           <div
             className="mt-3 flex h-4 items-center"
             style={{
-              backgroundImage: `linear-gradient(to right, #10161C 0%, #10161C ${leadsPct}%, rgba(16,22,28,0.18) ${leadsPct}%, rgba(16,22,28,0.18) 100%)`,
+              backgroundImage: `linear-gradient(to right, #FF6A1F 0%, #FF6A1F ${leadsPct}%, rgba(16,22,28,0.18) ${leadsPct}%, rgba(16,22,28,0.18) 100%)`,
               backgroundSize: '100% 2px',
               backgroundRepeat: 'no-repeat',
               backgroundPosition: 'center',
@@ -139,17 +139,17 @@ export function RevenueCalculator({ inputs, onChange }: RevenueCalculatorProps) 
 
         {/* Slider 3: Close Rate */}
         <div>
-          <div className="flex items-baseline justify-between gap-4">
+          <div className="flex flex-col items-center gap-0.5">
             <label
               htmlFor="calc-close-rate"
-              className="text-sm font-medium text-[#10161C]"
+              className="text-[13px] text-[#10161C]"
             >
               What share of those do you close?
             </label>
             <output
               htmlFor="calc-close-rate"
               data-testid="calc-close-output"
-              className="font-mono-tech text-base font-medium tabular-nums text-[#10161C]"
+              className="font-display text-[20px] font-bold tabular-nums text-[#10161C]"
             >
               {inputs.closeRatePercent}%
             </output>
@@ -157,7 +157,7 @@ export function RevenueCalculator({ inputs, onChange }: RevenueCalculatorProps) 
           <div
             className="mt-3 flex h-4 items-center"
             style={{
-              backgroundImage: `linear-gradient(to right, #10161C 0%, #10161C ${closePct}%, rgba(16,22,28,0.18) ${closePct}%, rgba(16,22,28,0.18) 100%)`,
+              backgroundImage: `linear-gradient(to right, #FF6A1F 0%, #FF6A1F ${closePct}%, rgba(16,22,28,0.18) ${closePct}%, rgba(16,22,28,0.18) 100%)`,
               backgroundSize: '100% 2px',
               backgroundRepeat: 'no-repeat',
               backgroundPosition: 'center',
@@ -183,8 +183,8 @@ export function RevenueCalculator({ inputs, onChange }: RevenueCalculatorProps) 
         </div>
       </div>
 
-      <div className="mt-6 border-t border-[rgba(16,22,28,0.14)] pt-4">
-        <p className="font-display flex items-baseline gap-1.5 text-[36px] font-bold leading-none tracking-[-0.03em] tabular-nums text-[#10161C] md:text-[46px]">
+      <div className="mt-6 border-t border-[rgba(16,22,28,0.14)] pt-5">
+        <p className="font-display flex items-baseline justify-center gap-1.5 text-[40px] font-bold leading-none tracking-[-0.03em] tabular-nums text-[#10161C] md:text-[48px]">
           <span data-testid="calc-annual-output">{formatZar(result.annualRevenue)}</span>
           <span className="font-sans text-base font-normal text-[#4E5A65]">/year</span>
         </p>
@@ -193,21 +193,24 @@ export function RevenueCalculator({ inputs, onChange }: RevenueCalculatorProps) 
         </p>
         <p
           data-testid="calc-monthly-output"
-          className="font-mono-tech mt-1.5 text-sm font-medium tabular-nums text-[#10161C]"
+          className="font-mono-tech mt-1.5 text-[12px] tracking-[0.1em] tabular-nums text-[#FF6A1F]"
         >
           {formatZar(result.monthlyRevenue)}/mo · {formatCustomers(result.monthlyNewCustomers)} new customers/mo
         </p>
       </div>
 
-      <p className="mt-3.5 text-[12px] leading-relaxed text-[#4E5A65]">
+      <p className="font-mono-tech mt-4 text-[10px] leading-[1.7] text-[#3A454F]">
         This is arithmetic on the three numbers you set above (customer value × leads ×
-        close rate), not a projection of what we would deliver.
+        close rate), not a projection of what we would deliver. If you don’t know your close rate yet, that’s
+        the first thing worth measuring. See{' '}
+        <a href="#blog" className="underline">how to count your enquiries</a> for realistic starting
+        inputs.
       </p>
 
       <div className="mt-4">
         <a
           href="#final-cta"
-          className="inline-flex items-center gap-2 border border-[#10161C] bg-[#10161C] px-5 py-2.5 text-sm font-medium text-[#F2F5F7] transition-colors hover:bg-[#0284C7] hover:border-[#0284C7]"
+          className="font-mono-tech inline-flex items-center gap-2 border-b border-[#FF6A1F] pb-0.5 text-[12px] tracking-[0.1em] text-[#FF6A1F] hover:text-[#10161C]"
         >
           Talk through your numbers →
         </a>
