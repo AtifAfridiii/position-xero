@@ -28,8 +28,8 @@ const MARK_SCALE = 2.3;
 
 export interface XeroSceneRig {
   group: THREE.Group;
-  /** p = runway progress 0..1, t = elapsed seconds */
-  update: (p: number, t: number) => void;
+  /** p = runway progress 0..1, t = elapsed seconds, intro = 0..1 load intro (time-based) */
+  update: (p: number, t: number, intro: number) => void;
   /** Fit the title to narrow (portrait) viewports. */
   setAspect: (aspect: number) => void;
   /** Background colour for the renderer, updated by update(). */
@@ -124,8 +124,13 @@ function titleTexture() {
 }
 
 function wordTexture(word: string) {
-  return canvasTexture(1024, 256, (ctx) => {
-    ctx.font = `700 220px ${displayFont()}`;
+  // Size the canvas to the word so long words (SERVICES) are not clipped.
+  const font = `700 220px ${displayFont()}`;
+  const probe = document.createElement('canvas').getContext('2d');
+  if (probe) probe.font = font;
+  const w = Math.ceil((probe?.measureText(word).width ?? 1000) + 32);
+  return canvasTexture(w, 256, (ctx) => {
+    ctx.font = font;
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#ffffff';
     ctx.fillText(word, 16, 135);
@@ -203,6 +208,24 @@ export function buildXeroScene(projectTextures: THREE.Texture[], lite: boolean):
   const titleMat = track(new THREE.MeshBasicMaterial({
     map: track(titleTexture()), transparent: true, depthWrite: false, toneMapped: false,
   }));
+  // Intro (ref 1d): a white mass grows from the centre with a radial swirl and resolves into the letters.
+  const reveal = { value: 1 };
+  titleMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uReveal = reveal;
+    shader.fragmentShader = 'uniform float uReveal;\n' + shader.fragmentShader.replace(
+      '#include <map_fragment>',
+      `vec2 c = (vMapUv - 0.5) * vec2(4.0, 1.0);
+      float r = length(c);
+      float ang = (1.0 - uReveal) * 7.0 * max(0.0, 1.2 - r);
+      c = mat2(cos(ang), -sin(ang), sin(ang), cos(ang)) * c;
+      vec2 uv2 = c / vec2(4.0, 1.0) + 0.5;
+      vec4 sampledDiffuseColor = texture2D(map, uv2);
+      float blob = (1.0 - smoothstep(0.0, 0.9, uReveal)) * (1.0 - smoothstep(uReveal * 2.4, uReveal * 2.4 + 0.15, r));
+      sampledDiffuseColor = max(sampledDiffuseColor, vec4(blob));
+      sampledDiffuseColor.a *= 1.0 - smoothstep(uReveal * 2.4, uReveal * 2.4 + 0.15, r);
+      diffuseColor *= sampledDiffuseColor;`,
+    );
+  };
   const title = new THREE.Mesh(track(new THREE.PlaneGeometry(9.6, 2.4)), titleMat);
   title.position.z = 1.4;
   group.add(title);
@@ -211,7 +234,8 @@ export function buildXeroScene(projectTextures: THREE.Texture[], lite: boolean):
   const wordMat = track(new THREE.MeshBasicMaterial({
     map: track(wordTexture('WORKS')), transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide,
   }));
-  const wordGeo = track(new THREE.PlaneGeometry(6, 1.5));
+  const worksCanvas = (wordMat.map as THREE.Texture).image as HTMLCanvasElement;
+  const wordGeo = track(new THREE.PlaneGeometry(1.5 * (worksCanvas.width / 256), 1.5));
   const words: THREE.Mesh[] = [];
   const wordCount = lite ? 8 : 16;
   for (let i = 0; i < wordCount; i++) {
@@ -225,59 +249,112 @@ export function buildXeroScene(projectTextures: THREE.Texture[], lite: boolean):
     group.add(w);
   }
 
+  // Intro outline (ref 1b/1c): the mark drawn as a hairline, then flung outward.
+  const outlineGeo = track(new THREE.BufferGeometry().setFromPoints(markShape().getPoints().map((v) => new THREE.Vector3(v.x, v.y, 0))));
+  const outlineMat = track(new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0 }));
+  const outline = new THREE.LineLoop(outlineGeo, outlineMat);
+  outline.position.z = 2;
+  group.add(outline);
+
+  // Project screens (ref 3b): a floating 16:9 panel right of centre, entering from the right.
+  const screenMat = track(new THREE.MeshBasicMaterial({ map: projectTextures[0] ?? null, transparent: true, opacity: 0, toneMapped: false }));
+  const screen = new THREE.Mesh(track(new THREE.PlaneGeometry(4.8, 2.7)), screenMat);
+  screen.rotation.y = -0.22;
+  group.add(screen);
+
+  // Services (ref 6c): huge grey SERVICES letterforms on the far wall.
+  const bigWordMat = track(new THREE.MeshBasicMaterial({ map: track(wordTexture('SERVICES')), transparent: true, opacity: 0, depthWrite: false, color: 0x8a96a3 }));
+  const bigTex = bigWordMat.map as THREE.Texture;
+  const bigAspect = (bigTex.image as HTMLCanvasElement).width / 256;
+  const bigWordGeo = track(new THREE.PlaneGeometry(10 * bigAspect, 10));
+  const bigWords = [-5, 5].map((y, i) => {
+    const m = new THREE.Mesh(bigWordGeo, bigWordMat);
+    m.position.set(i ? -8 : 4, y, -13);
+    group.add(m);
+    return m;
+  });
+
+  // Dark → white (ref 5a): full-screen diagonal wipe from the bottom-left, drawn in clip space.
+  const wipe = { value: 0 };
+  const wipeMat = track(new THREE.ShaderMaterial({
+    uniforms: { uWipe: wipe, uColor: { value: LIGHT_BG } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: `uniform float uWipe; uniform vec3 uColor; varying vec2 vUv;
+      void main(){ float edge = uWipe * 1.45 - 0.05 - 0.3 * vUv.x; if (vUv.y > edge) discard; gl_FragColor = vec4(uColor, 1.0); }`,
+    depthTest: false, depthWrite: false, transparent: true,
+  }));
+  const wipeQuad = new THREE.Mesh(track(new THREE.PlaneGeometry(2, 2)), wipeMat);
+  wipeQuad.frustumCulled = false;
+  wipeQuad.renderOrder = 999;
+  group.add(wipeQuad);
+
   const background = DARK_BG.clone();
   const works = WORKS_END - WORKS_START;
   const perProject = works / Math.max(1, projectTextures.length);
-  let shownFace: THREE.Texture = heroFace;
+  let shownScreen = -1;
 
-  const update = (p: number, t: number) => {
-    // Light phase blend for Position Zero → Method
-    const light = smooth(LIGHT_START - 0.02, LIGHT_START + 0.01, p) * (1 - smooth(LIGHT_END - 0.01, LIGHT_END + 0.02, p));
+  const update = (p: number, t: number, intro: number) => {
+    // Light act: diagonal wipe in over the last 0.03 before LIGHT_START, hard cut out at LIGHT_END.
+    const w = smooth(LIGHT_START - 0.03, LIGHT_START, p);
+    wipe.value = w;
+    wipeQuad.visible = w > 0 && w < 1 && p < LIGHT_END;
+    const light = w >= 1 && p < LIGHT_END ? 1 : 0;
     background.copy(DARK_BG).lerp(LIGHT_BG, light);
     wallMat.color.copy(DARK_GRID).lerp(LIGHT_GRID, light);
     wallMat.opacity = 0.55 - light * 0.15;
     panelMat.opacity = 0.28 * (1 - light) * (1 - smooth(0.36, 0.4, p) * 0.6);
     ringMat.opacity = 0.9 * (1 - light);
 
+    // Intro timeline (fractions of the 1.6 s intro): outline 0–0.3, fling 0.3–0.45, ink reveal 0.4–1.
+    outline.scale.setScalar(0.55 + smooth(0.3, 0.45, intro) * 5);
+    outlineMat.opacity = smooth(0, 0.15, intro) * (1 - smooth(0.38, 0.5, intro));
+    outline.visible = outlineMat.opacity > 0.001;
+    reveal.value = 1 - Math.pow(1 - smooth(0.4, 1, intro), 3); // ease-out, no overshoot
+
     // Title glows on load, gone once the hero copy arrives
-    titleMat.opacity = 1 - smooth(0.004, 0.025, p);
+    titleMat.opacity = (intro > 0.4 ? 1 : 0) * (1 - smooth(0.004, 0.025, p));
     title.visible = titleMat.opacity > 0.001;
 
     // WORKS lettering during the work intro
     wordMat.opacity = 0.22 * smooth(0.02, 0.06, p) * (1 - smooth(0.11, 0.135, p));
     for (const w of words) w.visible = wordMat.opacity > 0.001;
 
-    // Mark: one half-turn per project so it is edge-on at every swap
-    let face: THREE.Texture = heroFace;
-    let rotY = p * Math.PI * 3; // hero/intro: turning as the copy changes
-    if (p >= WORKS_START && p < WORKS_END) {
+    // Mark turns with scroll through hero/WORKS (ref 2a), then idles left of the project panel.
+    const inWorks = smooth(WORKS_START - 0.01, WORKS_START + 0.01, p) * (1 - smooth(WORKS_END, WORKS_END + 0.02, p));
+    markPivot.rotation.y = p < WORKS_START ? p * Math.PI * 3 : WORKS_START * Math.PI * 3 + (p - WORKS_START) * 4;
+    markPivot.position.x = -2.2 * inWorks;
+
+    // Project panel: slides in from the right, holds, fades before the next one (ref 3a/3b).
+    if (p >= WORKS_START && p < WORKS_END && projectTextures.length) {
       const i = Math.min(projectTextures.length - 1, Math.floor((p - WORKS_START) / perProject));
       const local = (p - WORKS_START - i * perProject) / perProject;
-      face = projectTextures[i] ?? heroFace;
-      // Hold face-on through the middle of each project, turn at the edges.
-      const turn = smooth(0, 0.25, local) * 0.5 + smooth(0.75, 1, local) * 0.5;
-      rotY = -Math.PI / 2 + turn * Math.PI;
-    } else if (p >= WORKS_END) {
-      rotY = Math.PI / 2 + (p - WORKS_END) * 9;
+      if (i !== shownScreen) {
+        screenMat.map = projectTextures[i];
+        screenMat.needsUpdate = true;
+        shownScreen = i;
+      }
+      const enter = 1 - Math.pow(1 - smooth(0, 0.3, local), 3);
+      screen.position.set(2.4 + 7 * (1 - enter), 0.2, 2);
+      screenMat.opacity = smooth(0, 0.2, local) * (1 - smooth(0.85, 1, local));
+    } else {
+      screenMat.opacity = 0;
     }
-    if (face !== shownFace) {
-      faceMat.map = faceMat.emissiveMap = shownFace = face;
-      faceMat.needsUpdate = true;
-    }
-    markPivot.rotation.y = rotY;
+    screen.visible = screenMat.opacity > 0.001;
     markPivot.rotation.x = Math.sin(t * 0.5) * 0.03;
     markPivot.position.y = Math.sin(t * 0.7) * 0.06;
 
     // Shrink away for the light act, return larger behind the services copy
     const away = light;
-    const servicesGrow = smooth(LIGHT_END, LIGHT_END + 0.05, p);
-    const s = MARK_SCALE * (1 - away);
+    const servicesGrow = p >= LIGHT_END ? 1 : 0; // hard cut (ref 6c)
+    const s = MARK_SCALE * (1 - away) * smooth(0.4, 0.7, intro);
     markPivot.position.z = -5 * servicesGrow;
     markPivot.scale.setScalar(Math.max(0.0001, s));
     markPivot.visible = s > 0.01;
     faceMat.opacity = edgeMat.opacity = 1 - away;
     faceMat.emissiveIntensity = 0.85 - servicesGrow * 0.75;
     faceMat.color.setScalar(1 - servicesGrow * 0.8);
+    bigWordMat.opacity = 0.2 * servicesGrow;
+    for (const m of bigWords) m.visible = bigWordMat.opacity > 0.001;
 
     wall.rotation.y = p * 0.8;
   };

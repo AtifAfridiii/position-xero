@@ -48,6 +48,8 @@ export class Experience {
   private frameId = 0;
   private lastTime = 0;
   private elapsed = 0;
+  /** Time-based load intro, 0..1 over INTRO_MS after the scene is ready. */
+  private intro = -0.3;
   private disposed = false;
   private renderBusy = false;
   private renderDirty = false;
@@ -183,7 +185,10 @@ export class Experience {
   private updateSceneObjects(dt: number): void {
     if (!this.xero) return;
     if (!this.reducedMotion) this.elapsed += dt;
-    this.xero.update(this.currentScroll, this.elapsed);
+    // Intro advances on real time even when idle motion is off; reduced motion skips it.
+    this.intro = this.reducedMotion ? 1 : Math.min(1, this.intro + dt / 1.6);
+    this.xero.update(this.currentScroll, this.elapsed, this.intro);
+    if (this.intro < 1 && this.isSoftwareGl) this.requestRender();
     this.renderer.setClearColor(this.xero.background);
     (this.scene.fog as THREE.FogExp2).color.copy(this.xero.background);
     this.lighting.rimWarm.position.z = this.camera.position.z - 8;
