@@ -1,0 +1,6 @@
+{
+  "name": "Position Xero | Experience Recreation",
+  "description": "Independent Next.js, Three.js, and GSAP scroll-driven 3D experience recreation of Position Xero for technical assessment (noindex).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

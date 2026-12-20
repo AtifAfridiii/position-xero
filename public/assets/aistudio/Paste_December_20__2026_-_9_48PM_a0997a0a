@@ -1,0 +1,1262 @@
+# PROJECT: Recreate Position Xero's Immersive 3D Website Experience in Next.js
+
+You are a senior creative frontend engineer, Three.js developer, GSAP animation specialist, and UI/UX engineer.
+
+Your task is to recreate the following website as closely as technically possible:
+
+REFERENCE WEBSITE:
+https://www.positionxero.com/experience
+
+This is a real technical hiring assessment for a Full Stack Developer position.
+
+The objective is to deliver a high-quality, responsive, scroll-driven 3D website recreation that closely matches the original website's visual design, layout, animations, interactions, and mobile experience.
+
+The original website describes its experience as a scroll-driven WebGL page built using Three.js, GSAP, and Vite.
+
+IMPORTANT: The requested implementation must use NEXT.JS, not Vite.
+
+You must recreate the experience using Next.js while preserving the underlying 3D and animation capabilities.
+
+---
+
+# 1. MOST IMPORTANT REQUIREMENTS
+
+The following requirements are mandatory:
+
+1. Closely recreate the original website's visual appearance.
+2. Build a genuine interactive 3D environment using Three.js.
+3. Recreate the scroll-controlled camera movement and 3D transitions.
+4. Use GSAP and ScrollTrigger for scroll-linked animation.
+5. Recreate the full page layout and content.
+6. Recreate all major visible sections, project showcases, navigation, and interactions.
+7. Make the entire experience responsive on desktop, tablet, and mobile.
+8. Optimize 3D rendering and asset loading.
+9. Deploy successfully to Vercel.
+10. Prevent search engines from indexing the recreation.
+
+This is not a request to make a generic agency landing page.
+
+The priority is visual and behavioral fidelity to the provided reference.
+
+Do not replace the 3D experience with a static image, video background, CSS-only parallax, or a collection of ordinary scrolling cards.
+
+The 3D environment must be rendered in real time using Three.js.
+
+---
+
+# 2. FIRST: INSPECT THE ORIGINAL WEBSITE
+
+Before writing code, thoroughly study:
+
+https://www.positionxero.com/experience
+
+Inspect the website at desktop and mobile resolutions.
+
+Use these viewport sizes as references:
+
+Desktop:
+1440 × 900
+
+Laptop:
+1366 × 768
+
+Tablet:
+768 × 1024
+
+Mobile:
+390 × 844
+
+Study the complete page from the top to the bottom.
+
+Pay particular attention to:
+
+- Overall page composition.
+- Background colors and textures.
+- Navigation positioning.
+- Typography and font weights.
+- Hero section.
+- 3D scene composition.
+- Camera perspective.
+- 3D objects and their positions.
+- Object animations.
+- Scroll-controlled transitions.
+- Text entrance animations.
+- Project presentation.
+- Section transitions.
+- Sticky and pinned elements.
+- Spacing and proportions.
+- Mobile-specific behavior.
+- Interactive calculator.
+- Footer and calls to action.
+
+## Produce a visual audit before implementation
+
+Create:
+
+`docs/reference-audit.md`
+
+Include:
+
+1. Desktop layout observations.
+2. Mobile layout observations.
+3. Color palette.
+4. Typography observations.
+5. Section-by-section page structure.
+6. Scroll animation timeline.
+7. 3D scene observations.
+8. Observed 3D object inventory.
+9. Interactive elements.
+10. Responsive behavior.
+
+For the 3D inventory, distinguish between:
+
+- Imported 3D models.
+- Procedurally generated Three.js geometry.
+- Background and environmental elements.
+- Lighting and particles.
+- HTML elements layered over the canvas.
+
+Do not invent specific objects if you cannot verify them visually.
+
+If browser inspection cannot reveal the actual scene clearly, use the screenshots and screen recording supplied by me. Clearly document any visual details that remain uncertain.
+
+Do not copy the website's source files, bundled JavaScript, HTML, CSS, or original implementation.
+
+Implement the entire recreation independently.
+
+---
+
+# 3. TECHNOLOGY STACK
+
+Use the following technologies:
+
+Frontend:
+- Next.js with App Router.
+- React.
+- TypeScript.
+- Tailwind CSS where appropriate.
+- Custom CSS for precise visual matching.
+
+3D:
+- Three.js.
+- GLTFLoader.
+- PerspectiveCamera.
+- WebGLRenderer.
+- Custom scene and lighting management.
+- Imported GLB/GLTF models where needed.
+
+Animation:
+- GSAP.
+- GSAP ScrollTrigger.
+- GSAP timelines.
+- Scroll-linked camera movement.
+- Scroll-linked object transformations.
+
+Deployment:
+- Vercel.
+- GitHub.
+
+Install required dependencies.
+
+At minimum:
+
+`npm install three gsap`
+
+Preserve the existing project dependencies if this repository is already initialized.
+
+Do not migrate the project unnecessarily.
+
+Use vanilla Three.js rather than introducing React Three Fiber unless there is a concrete technical reason to use it.
+
+---
+
+# 4. PROJECT ARCHITECTURE
+
+Use Next.js App Router and keep the code organized.
+
+Recommended structure:
+
+```text
+src/
+  app/
+    layout.tsx
+    page.tsx
+    globals.css
+    not-found.tsx
+
+  components/
+    navigation/
+      Navigation.tsx
+      MobileNavigation.tsx
+
+    experience/
+      ExperienceCanvas.tsx
+      ExperienceLoader.tsx
+      ExperienceFallback.tsx
+
+    sections/
+      HeroSection.tsx
+      ProjectShowcase.tsx
+      SelectedWork.tsx
+      RevenueCalculator.tsx
+      MethodSection.tsx
+      ServicesSection.tsx
+      FounderSection.tsx
+      BenefitsSection.tsx
+      ProcessSection.tsx
+      IndustriesSection.tsx
+      LocationSection.tsx
+      BlogSection.tsx
+      FinalCTA.tsx
+      Footer.tsx
+
+    ui/
+      Button.tsx
+      SectionHeading.tsx
+      AnimatedText.tsx
+      ProgressIndicator.tsx
+
+  three/
+    Experience.ts
+    SceneManager.ts
+    CameraManager.ts
+    Lighting.ts
+    AssetManager.ts
+    AnimationManager.ts
+    objects/
+      Environment.ts
+      CustomObjects.ts
+
+  animations/
+    scrollTimeline.ts
+    textAnimations.ts
+    sectionTransitions.ts
+
+  hooks/
+    useReducedMotion.ts
+    useIsMobile.ts
+
+  lib/
+    constants.ts
+    utils.ts
+
+  styles/
+    experience.css
+```
+
+You may adjust this architecture if necessary, but maintain separation between:
+
+- Website UI.
+- Three.js environment.
+- Camera control.
+- Animation timelines.
+- Asset management.
+- Responsive styling.
+
+The 3D experience must be a client-side component.
+
+Use `use client` where necessary and dynamically load the 3D experience with server-side rendering disabled.
+
+Never attempt to access `window`, `document`, WebGL, or browser-only APIs during server rendering.
+
+---
+
+# 5. THE THREE.JS EXPERIENCE
+
+This is the most technically important part of the project.
+
+Build a real 3D scene using Three.js.
+
+The scene should have:
+
+- A perspective camera.
+- WebGL renderer.
+- Scene environment.
+- Correct lighting.
+- Materials and textures.
+- 3D objects.
+- Camera transitions.
+- Object animations.
+- Scroll-linked transformations.
+- Responsive camera positioning.
+
+The canvas should integrate naturally with the website rather than feel like an unrelated embedded game.
+
+## Scene creation
+
+Create a centralized scene manager.
+
+It should handle:
+
+- Initializing the scene.
+- Initializing the camera.
+- Initializing the renderer.
+- Loading assets.
+- Creating objects.
+- Handling resize events.
+- Starting and stopping the render loop.
+- Cleaning up resources.
+
+Use sensible rendering settings and prevent unnecessary GPU overhead.
+
+## Camera movement
+
+The camera should respond to scrolling.
+
+Use ScrollTrigger to control the camera position and orientation.
+
+Build a cinematic sequence based on the original reference.
+
+For example, the implementation could include:
+
+- Camera travelling through the environment.
+- Camera approaching selected 3D objects.
+- Camera turning towards new elements.
+- Camera changing elevation.
+- Smooth movement between visual sections.
+- Camera transitions that synchronize with HTML text.
+
+These are implementation possibilities, not assumptions about the original's exact camera movements. Derive the actual sequence from the reference recording.
+
+The camera animation must feel intentional and cinematic.
+
+Avoid random camera movements.
+
+## Scroll-driven timeline
+
+Use GSAP timelines and ScrollTrigger.
+
+Example implementation pattern:
+
+```typescript
+const timeline = gsap.timeline({
+  scrollTrigger: {
+    trigger: ".experience",
+    start: "top top",
+    end: "bottom bottom",
+    scrub: 1,
+    invalidateOnRefresh: true,
+  },
+});
+
+timeline.to(camera.position, {
+  x: 3,
+  y: 2,
+  z: 8,
+  ease: "none",
+});
+```
+
+The actual camera positions must be determined by the 3D environment you build.
+
+Use multiple timeline stages to recreate the visual journey.
+
+The scroll position must determine the animation progress.
+
+Do not create animations that run independently of the scroll when the original behavior is scroll-driven.
+
+## Object animations
+
+Animate relevant objects using GSAP or Three.js.
+
+Possible animation properties:
+
+- Position.
+- Rotation.
+- Scale.
+- Opacity where supported.
+- Material appearance.
+- Visibility.
+- Movement along paths.
+
+Use smooth easing where appropriate.
+
+Objects must not jump suddenly between scenes.
+
+Maintain visual consistency throughout the animation.
+
+---
+
+# 6. 3D MODEL AND ASSET REQUIREMENTS
+
+Use imported 3D assets only where they are necessary to faithfully reproduce the observed reference.
+
+Preferred format:
+
+`.glb`
+
+Also support:
+
+`.gltf`
+
+Use GLTFLoader to import assets.
+
+Store them locally inside:
+
+```text
+public/
+  models/
+  textures/
+  images/
+```
+
+Do not make the complete website depend on third-party asset URLs.
+
+When choosing 3D models:
+
+1. Check whether the model matches the visual reference.
+2. Verify its licence.
+3. Prefer free commercial-use or CC0 assets.
+4. Prefer optimized web-ready GLB models.
+5. Avoid extremely high-poly models.
+6. Avoid excessively large texture files.
+7. Compress large assets where appropriate.
+
+Possible asset libraries:
+
+- https://polyhaven.com/
+- https://quaternius.com/
+- https://sketchfab.com/
+- https://kenney.nl/assets
+- https://www.mixamo.com/
+
+Use Blender when necessary to convert FBX models to GLB, optimize models, adjust orientation, and prepare materials.
+
+IMPORTANT:
+
+Do not download random models simply to make the page look like a 3D website.
+
+First identify the actual objects in the reference.
+
+Create an asset manifest:
+
+`docs/assets-manifest.md`
+
+Record:
+
+- Asset name.
+- File path.
+- Asset source.
+- Licence.
+- File size.
+- Purpose in the scene.
+
+If a matching model cannot be found, create custom geometry using Three.js or make an original model in Blender.
+
+Do not use screenshots of the original website as substitutes for 3D objects.
+
+---
+
+# 7. HTML OVERLAY AND SCROLL INTERACTION
+
+The 3D canvas should work together with standard HTML elements.
+
+The website must contain real HTML headings, paragraphs, navigation, links, and buttons.
+
+Do not render all website text as textures inside the 3D scene.
+
+Use layered composition:
+
+- Three.js canvas as the visual environment.
+- HTML elements as content overlays.
+- GSAP for synchronized transitions.
+
+Make sure the text remains readable while the scene moves.
+
+Use appropriate z-index management.
+
+Avoid making navigation controls inaccessible because of the canvas.
+
+Add text reveal effects, smooth entrance animations, and transitions where appropriate.
+
+Match the original rather than adding unnecessary animation.
+
+---
+
+# 8. COMPLETE PAGE CONTENT
+
+Recreate the full page, not just the first screen.
+
+Use the following visible page structure and wording as the content baseline. Verify against the live reference and preserve the original copy as closely as possible.
+
+## A. Navigation
+
+Recreate the original navigation, including the available links:
+
+- Position Xero logo.
+- Packages.
+- Blog.
+- Work.
+- About.
+- Cognexa.
+- WhatsApp us.
+
+Also recreate the in-page navigation:
+
+- Demand.
+- Proof.
+- Position Zero.
+- Calculator.
+- Method.
+- Services.
+
+Match the original navigation behavior and responsive menu.
+
+## B. Hero section
+
+Main heading:
+
+"Web design and SEO for South African businesses"
+
+Supporting text:
+
+"For South African service businesses: websites that turn visitors into enquiries, and SEO that gets you found on Google and in AI answers. Ads for leads sooner."
+
+Service labels:
+
+- WEB DEVELOPMENT
+- SEARCH & AI VISIBILITY
+- LEAD SYSTEMS
+
+Supporting statement:
+
+"Position zero is the answer above the answers: the snippet Google reads out, the source ChatGPT names."
+
+CTA:
+
+"Your website built free: see the packages"
+
+Include the additional introductory message:
+
+"Right now, someone within 16 km of you is searching for exactly what you do. They'll call whoever looks like the answer. Today that's an ad, a map pin, and increasingly a sentence an AI wrote about your competitor."
+
+Closing statement:
+
+"POSITION ZERO IS WHERE THAT DECISION GETS MADE"
+
+Recreate the original hero composition and scroll invitation.
+
+## C. Specialist introduction
+
+Heading:
+
+"Web design and SEO."
+
+Supporting text:
+
+"Websites that bring in enquiries, and search work that gets you found."
+
+CTA:
+
+"See the packages"
+
+## D. Project showcase
+
+Show all seven featured projects in the original order.
+
+### 1. Cognexa
+
+Category:
+
+"AI systems — AUTOMATION + CUSTOM BUILDS"
+
+Description:
+
+"Our own AI company: the automation and custom AI builds behind the AI-search work that ships with every engagement here."
+
+Tags:
+- automation
+- ai-search
+- custom-ai
+
+### 2. Tiny Homes SA
+
+Category:
+
+"Online quotes — CONFIGURATOR + PAID SEARCH"
+
+Description:
+
+"Prefab homes specced, priced and enquired for without a showroom visit."
+
+Tags:
+- lead-gen
+- e-commerce
+- paid-ads
+
+### 3. Otaku Kulture
+
+Category:
+
+"Online orders — STORE + SOCIAL DEMAND"
+
+Description:
+
+"Anime and car-culture merch sold to a fandom that scrolls first and checks out fast."
+
+Tags:
+- e-commerce
+- paid-ads
+- seo
+
+### 4. Cajee Botes
+
+Category:
+
+"WhatsApp bookings — LOCAL SEO + BOOKING"
+
+Description:
+
+"Orthotics, prosthetics and compression care: appointments booked online, found locally."
+
+Tags:
+- healthcare
+- local-seo
+- booking
+
+### 5. Vital Socks
+
+Category:
+
+"Online store — CUSTOM SHOPIFY + SEO"
+
+Description:
+
+"Compression socks for nurses, runners and long office days, with a fit finder that sizes every pair by the ankle."
+
+Tags:
+- e-commerce
+- web-design
+- seo
+
+### 6. Austek Engineering
+
+Category:
+
+"Quote requests — INDUSTRIAL SITE + LOCAL SEO"
+
+Description:
+
+"Coded welding and stainless steel fabrication for Gauteng's production plants, with every service set out and a quote request one click away."
+
+Tags:
+- industrial
+- web-design
+- local-seo
+
+### 7. Peak Leads
+
+Category:
+
+"Booked calls — 3D SITE + SEO"
+
+Description:
+
+"Lead generation for South African trades: a scroll-driven 3D site, a page for every service and a call booking flow."
+
+Tags:
+- lead-gen
+- web-design
+- seo
+
+Recreate the original portfolio presentation.
+
+Use project-specific imagery or original visual assets where the reference shows them.
+
+Do not use generic cards with arbitrary gradients if the reference uses a more distinctive composition.
+
+## E. Selected work and proof
+
+Recreate the Selected Work section.
+
+Include the three statements:
+
+"03 Every enquiry is tracked."
+
+"02 Reports show cost per lead."
+
+"01 We judge the work by enquiries."
+
+Supporting statement:
+
+"Position zero is the answer above the answers. That's where we put service businesses."
+
+## F. Revenue calculator
+
+This is an important functional interaction.
+
+Heading:
+
+"How much revenue are missed leads costing you?"
+
+Description:
+
+"Set your own three numbers to see what a month of qualified leads would be worth to your business."
+
+Implement three interactive inputs.
+
+Input 1:
+
+"What’s a new customer worth to you?"
+
+Default: R2,500
+
+Minimum: R250
+
+Maximum: R20,000
+
+Input 2:
+
+"How many qualified leads a month?"
+
+Default: 30
+
+Minimum: 5
+
+Maximum: 100
+
+Input 3:
+
+"What share of those do you close?"
+
+Default: 15%
+
+Minimum: 1%
+
+Maximum: 50%
+
+Calculation:
+
+Annual revenue =
+customer value × monthly leads × closing percentage × 12
+
+Monthly revenue =
+customer value × monthly leads × closing percentage
+
+Monthly new customers =
+monthly leads × closing percentage
+
+For the default values, the displayed results must be:
+
+R135,000/year
+
+R11,250/mo
+
+4.5 new customers/mo
+
+Recalculate the result immediately as users change the slider or input.
+
+Do not hardcode the displayed results.
+
+Add sensible number formatting in South African Rand.
+
+Include this note:
+
+"This is arithmetic on the three numbers you set above (customer value × leads × close rate), not a projection of what we would deliver."
+
+Include the CTA:
+
+"Talk through your numbers →"
+
+## G. Method section
+
+Recreate the three-step methodology.
+
+01 / AUDIT
+
+"We pull your search visibility, your ad accounts and the places your enquiries leak. You keep the findings whether you hire us or not."
+
+02 / BUILD
+
+"Tracking, landing pages and campaigns live by week four. You approve every rand before it spends."
+
+03 / COMPOUND
+
+"Search and AI visibility build behind the site and keep adding up. Ads can bring leads in sooner while they do."
+
+Additional statement:
+
+"Written down before you sign. No twelve-month lock-in."
+
+Use a visual transition between the steps and match the original design.
+
+## H. Services
+
+01 / WEB DEVELOPMENT
+
+Heading:
+
+"Websites built for leads"
+
+Description:
+
+"Websites and landing pages we design and build in code: quick to load, clear in the first screen, and set up so every call and form fill is tracked. No WordPress, and no plugin stack to keep patched."
+
+Supporting statement:
+
+"The page every lead lands on, and you own it."
+
+02 / AI + TRADITIONAL SEO
+
+Heading:
+
+"Search & AI visibility"
+
+Description:
+
+"Search work for Google results, AI Overviews and the answers ChatGPT and Perplexity give, so the people already searching for what you do can find your site. Technical, on-page and content SEO plus AI-answer optimisation."
+
+Supporting statement:
+
+"Position zero on Google. Named source in AI answers."
+
+## I. Cognexa introduction
+
+Heading:
+
+"Where our AI search work comes from"
+
+Mention Cognexa and explain that AI solutions and automation are developed by their second company.
+
+Include these labels:
+
+- AUTOMATION
+- AI SEARCH OPTIMISATION
+- CUSTOM AI BUILDS
+
+## J. Founder section
+
+Section introduction:
+
+"Who You're Working With"
+
+Heading:
+
+"Founder-led, with open-book reporting"
+
+Include the metrics:
+
+100% — Open-book reporting on every rand.
+
+24h — To reply to every enquiry.
+
+0 — Long-term contracts required.
+
+7 days — To a live package site, once we have your details.
+
+Include the labels:
+
+- Month-to-month.
+- No lock-in contracts.
+- Founder-led.
+
+Recreate the co-founder introduction and founder image composition.
+
+## K. Why Position Xero
+
+Heading:
+
+"Why businesses work with us"
+
+Create the three original principles:
+
+1. Measured in leads and revenue.
+2. No lock-in contracts.
+3. Full transparency.
+
+Use the original explanations and supporting labels where visible.
+
+## L. Problems and solutions
+
+Heading:
+
+"Where the leads go missing"
+
+Include:
+
+1. "Website looks great but doesn't convert"
+
+A site can look beautiful, cost a lot and still bring in no leads. The solution is a website engineered to turn visitors into booked calls.
+
+2. "Invisible on Google and AI search"
+
+Explain the problem of businesses not appearing in search results or AI-generated answers.
+
+3. "Running ads but not getting leads"
+
+Explain the relationship between targeting, ad copy, landing pages, conversion tracking, and follow-up.
+
+## M. Process
+
+Heading:
+
+"Up and running in 3 steps"
+
+Step 01:
+
+"Say hello on WhatsApp"
+
+Step 02:
+
+"Your plan, in writing"
+
+Step 03:
+
+"Live, then looked after"
+
+Recreate the supporting descriptions and visual layout.
+
+## N. Industries
+
+Heading:
+
+"Industries we serve"
+
+Include:
+
+- Service businesses & trades.
+- Healthcare practices.
+- Online stores.
+- Industrial & engineering.
+
+## O. Locations
+
+Heading:
+
+"Where we work"
+
+Mention that Position Xero works with businesses across South Africa and is based in Centurion.
+
+## P. Blog section
+
+Heading:
+
+"Latest posts"
+
+Recreate the blog preview section if shown in the live reference.
+
+Use the actual visible article titles, descriptions and layout.
+
+## Q. Final CTA and footer
+
+Include the original final website CTA:
+
+"Your free website, built in code."
+
+Recreate the pricing statement, contact links, navigation, company information, and footer from the live reference.
+
+Do not invent additional business claims.
+
+---
+
+# 9. VISUAL DESIGN AND TYPOGRAPHY
+
+The website must match the actual reference.
+
+Do not apply a generic template.
+
+Study the original page carefully and determine:
+
+- Exact background colors.
+- Primary and secondary text colors.
+- Accent colors.
+- Font family.
+- Font weights.
+- Heading sizes.
+- Letter spacing.
+- Text alignment.
+- Section spacing.
+- Button proportions.
+- Border treatments.
+- Navigation dimensions.
+- Desktop and mobile typography.
+
+Identify the actual fonts from visible evidence where possible.
+
+Use the same font files only when legally and properly available. Otherwise, choose the closest suitable alternative and document it.
+
+Avoid:
+
+- Unnecessary gradients.
+- Excessive rounded cards.
+- Random decorative pills.
+- Generic AI-generated landing page design.
+- Unnecessary glassmorphism.
+- Random floating elements.
+- Excessive animations.
+
+The result must look professionally art-directed.
+
+---
+
+# 10. RESPONSIVE DESIGN
+
+Desktop and mobile are equally important.
+
+Do not simply scale the desktop experience down.
+
+On desktop:
+
+- Preserve the full 3D visual composition.
+- Use appropriate camera framing.
+- Maintain scroll-linked movement.
+- Maintain readable HTML overlays.
+- Preserve the original section spacing and layout.
+
+On mobile:
+
+- Adjust camera positioning.
+- Reduce unnecessary scene complexity.
+- Optimize renderer resolution and pixel ratio.
+- Avoid horizontal overflow.
+- Keep text readable.
+- Make all navigation touch-friendly.
+- Ensure scroll interactions work naturally.
+- Simplify animations only where necessary.
+
+Test at:
+
+375px, 390px, 430px, 768px, 1024px, 1366px, and 1440px.
+
+Use responsive camera presets when the desktop framing does not work on smaller screens.
+
+Respect `prefers-reduced-motion`.
+
+Provide a graceful non-WebGL fallback.
+
+---
+
+# 11. PERFORMANCE AND ENGINEERING QUALITY
+
+A 3D website must not become extremely heavy.
+
+Implement:
+
+- Dynamic loading of the Three.js experience.
+- Loading progress UI.
+- Appropriate GLB optimization.
+- Texture optimization.
+- Controlled pixel ratio.
+- ResizeObserver or appropriate resize handling.
+- Efficient animation loops.
+- Frustum culling where applicable.
+- Resource cleanup.
+- Proper component unmount handling.
+- GSAP timeline cleanup.
+- ScrollTrigger cleanup.
+
+Avoid React state updates on every animation frame.
+
+Avoid rebuilding the scene unnecessarily.
+
+Avoid creating multiple renderers.
+
+Avoid memory leaks when navigating or hot reloading.
+
+Use `gsap.context()` or an equivalent cleanup strategy.
+
+Ensure `ScrollTrigger.refresh()` runs after layout and content have stabilized.
+
+Do not use excessive post-processing unless it is clearly present in the reference and performance allows it.
+
+---
+
+# 12. ACCESSIBILITY
+
+Ensure:
+
+- Semantic headings.
+- Accessible navigation.
+- Keyboard-accessible controls.
+- Visible focus states.
+- Proper button labels.
+- Appropriate image alt text.
+- Reduced-motion support.
+- Readable contrast.
+
+The 3D canvas must not prevent visitors from interacting with normal website elements.
+
+---
+
+# 13. SEO AND NOINDEX REQUIREMENT
+
+The hiring team specifically requires this copy to remain out of search engine results.
+
+Configure Next.js metadata to prevent indexing.
+
+Use:
+
+```typescript
+export const metadata = {
+  title: "Position Xero | Experience Recreation",
+  robots: {
+    index: false,
+    follow: false,
+    noarchive: true,
+  },
+};
+```
+
+Ensure the correct robots meta tag is present in the rendered HTML.
+
+Do not accidentally configure the project to index itself.
+
+---
+
+# 14. IMPLEMENTATION WORKFLOW
+
+Work in stages.
+
+## Stage 1: Reference audit
+
+Inspect the reference.
+
+Produce:
+
+`docs/reference-audit.md`
+
+And:
+
+`docs/animation-plan.md`
+
+Do not start building the complete website before understanding the reference.
+
+## Stage 2: Project foundation
+
+Set up Next.js, TypeScript, Three.js and GSAP.
+
+Create the folder architecture.
+
+Verify that the development server runs.
+
+## Stage 3: Initial 3D environment
+
+Build a functional Three.js scene.
+
+Verify that:
+
+- The renderer works.
+- The camera works.
+- Objects are visible.
+- Lighting works.
+- The scene resizes correctly.
+
+Do not move forward with broken WebGL rendering.
+
+## Stage 4: Camera and scroll animation
+
+Implement GSAP ScrollTrigger.
+
+Create the camera movement sequence based on the original reference.
+
+Synchronize the camera, objects, and HTML overlays.
+
+## Stage 5: Website implementation
+
+Recreate the complete content, layout, typography, navigation, projects, calculator and footer.
+
+## Stage 6: Responsive implementation
+
+Tune camera framing and content positioning at desktop, tablet and mobile widths.
+
+## Stage 7: Visual comparison
+
+Compare your implementation side by side with the reference.
+
+Correct:
+
+- Positioning.
+- Typography.
+- Spacing.
+- Camera movement.
+- Scene composition.
+- Animation timing.
+- Responsive behavior.
+
+## Stage 8: Quality assurance
+
+Run:
+
+- TypeScript checks.
+- ESLint.
+- Production build.
+- Browser testing.
+- Responsive testing.
+- Console error checks.
+
+Fix all serious issues before deployment.
+
+---
+
+# 15. DEPLOYMENT
+
+Prepare the project for Vercel.
+
+Ensure:
+
+- `npm run build` succeeds.
+- No browser-only code executes on the server.
+- All local asset paths work.
+- All 3D assets load in production.
+- All animation libraries work after deployment.
+- No missing environment variables are required for this static experience.
+- Noindex metadata remains enabled.
+
+Prepare it for GitHub and Vercel deployment.
+
+---
+
+# 16. IMPORTANT DEVELOPMENT RULES
+
+Follow these rules throughout the entire implementation.
+
+1. Do not create a generic landing page.
+2. Do not skip the 3D environment.
+3. Do not replace camera movement with CSS parallax.
+4. Do not use a video as a substitute for a real 3D scene.
+5. Do not use screenshots as fake 3D objects.
+6. Do not invent reference details that cannot be verified.
+7. Do not copy the original site's source code or original bundled assets.
+8. Do not introduce unnecessary dependencies.
+9. Do not hardcode calculated results.
+10. Do not leave non-functional navigation or buttons.
+11. Do not ignore mobile.
+12. Do not claim that a feature is complete unless it works.
+13. Keep the implementation modular and understandable.
+14. Test continuously rather than generating the entire application in one enormous unverified change.
+
+When something is unclear, explain the uncertainty and propose a technically sound implementation rather than silently inventing details.
+
+---
+
+# 17. FINAL DELIVERABLES
+
+At the end, provide:
+
+1. A complete Next.js implementation.
+2. Functional Three.js environment.
+3. Scroll-controlled GSAP animations.
+4. Responsive desktop and mobile experience.
+5. Working revenue calculator.
+6. Complete website sections.
+7. Optimized local 3D assets.
+8. Asset licence documentation.
+9. Reference audit.
+10. Animation plan.
+11. Successful production build.
+12. Vercel deployment instructions.
+13. GitHub-ready source code.
+
+Provide a final report explaining:
+
+- What was implemented.
+- How the 3D scene works.
+- How scrolling controls the camera.
+- Which 3D assets were used.
+- Which interactions work.
+- What was optimized.
+- Any remaining differences from the reference.
+
+The final result should demonstrate strong frontend engineering, real-time 3D development, animation expertise, performance awareness, and attention to detail.
+
+The most important measure of success is how closely the live experience recreates the original Position Xero website on both desktop and mobile.
