@@ -1,3 +1,6 @@
+/** Destination site for the reference's internal links (packages, markets, blog…). */
+export const PX_URL = 'https://www.positionxero.com';
+
 export const WHATSAPP_URL =
   'https://wa.me/27662412155?text=Hi%20Position%20Xero%2C%20I%27d%20like%20a%20website%20for%20my%20business.';
 
@@ -37,7 +40,7 @@ export interface ProjectItem {
   tags: string[];
   href: string;
   accent: string;
-  image?: string;
+  image: string;
   side: 'left' | 'right';
 }
 
@@ -53,7 +56,7 @@ export const PROJECTS: ProjectItem[] = [
     tags: ['automation', 'ai-search', 'custom-ai'],
     href: 'https://www.cognexa.co.za',
     accent: '#2EE6FF',
-    image: '/images/project-cognexa.jpg',
+    image: '/images/projects/cognexa.jpg',
     side: 'left',
   },
   {
@@ -65,9 +68,9 @@ export const PROJECTS: ProjectItem[] = [
     description:
       'Prefab homes specced, priced and enquired for without a showroom visit.',
     tags: ['lead-gen', 'e-commerce', 'paid-ads'],
-    href: '#contact',
+    href: 'https://tinyhomesa.com/',
     accent: '#FF6A1F',
-    image: '/images/project-tiny-homes.jpg',
+    image: '/images/projects/tiny-homes.jpg',
     side: 'right',
   },
   {
@@ -79,9 +82,9 @@ export const PROJECTS: ProjectItem[] = [
     description:
       'Anime and car-culture merch sold to a fandom that scrolls first and checks out fast.',
     tags: ['e-commerce', 'paid-ads', 'seo'],
-    href: '#contact',
+    href: 'https://otakukulture.co.za/',
     accent: '#FF6A1F',
-    image: '/images/project-otaku-kulture.jpg',
+    image: '/images/projects/otaku-kulture.jpg',
     side: 'left',
   },
   {
@@ -93,9 +96,9 @@ export const PROJECTS: ProjectItem[] = [
     description:
       'Orthotics, prosthetics and compression care: assessments booked on WhatsApp, found locally.',
     tags: ['healthcare', 'local-seo', 'booking'],
-    href: '#contact',
+    href: 'https://cajeebotes.com/',
     accent: '#2EE6FF',
-    image: '/images/project-cajee-botes.jpg',
+    image: '/images/projects/cajee-botes.jpg',
     side: 'right',
   },
   {
@@ -107,8 +110,9 @@ export const PROJECTS: ProjectItem[] = [
     description:
       'Compression socks for nurses, runners and long office days, with a fit finder that sizes every pair by the ankle.',
     tags: ['e-commerce', 'web-design', 'seo'],
-    href: '#contact',
+    href: 'https://vitalsocks.co.za/',
     accent: '#2EE6FF',
+    image: '/images/projects/vital-socks.jpg',
     side: 'left',
   },
   {
@@ -120,8 +124,9 @@ export const PROJECTS: ProjectItem[] = [
     description:
       'Coded welding and stainless steel fabrication for Gauteng’s production plants, with every service set out and a quote request one click away.',
     tags: ['industrial', 'web-design', 'local-seo'],
-    href: '#contact',
+    href: 'https://austekengineering.co.za/',
     accent: '#FF6A1F',
+    image: '/images/projects/austek-engineering.jpg',
     side: 'right',
   },
   {
@@ -133,10 +138,18 @@ export const PROJECTS: ProjectItem[] = [
     description:
       'Lead generation for South African trades: a scroll-driven 3D site, a page for every service and a call booking flow.',
     tags: ['lead-gen', 'web-design', 'seo'],
-    href: '#contact',
+    href: 'https://peakleads.agency/',
     accent: '#2EE6FF',
+    image: '/images/projects/peak-leads.jpg',
     side: 'left',
   },
+];
+
+/** Pictures on the three services panels (name, spec and accent draw a plain plate if one fails to load). */
+export const SERVICE_PANELS = [
+  { index: '01', name: 'Web development', categorySpec: 'EVERY CALL + FORM TRACKED', accent: '#FF6A1F', image: '/images/services/web.jpg' },
+  { index: '02', name: 'Position Zero', categorySpec: 'NAMED SOURCE IN AI ANSWERS', accent: '#2EE6FF', image: '/images/services/search.jpg' },
+  { index: '03', name: 'Cognexa', categorySpec: 'AI SYSTEMS', accent: '#2EE6FF', image: '/images/services/cognexa.jpg' },
 ];
 
 export const POSITION_ZERO_STATEMENTS = [
@@ -166,14 +179,14 @@ export const CORE_SERVICES = [
     title: 'Websites built for leads',
     body: 'Websites and landing pages we design and build in code: quick to load, clear in the first screen, and set up so every call and form fill is tracked. No WordPress, and no plugin stack to keep patched.',
     closing: 'The page every lead lands on, and you own it.',
-    accent: '#2EE6FF',
+    accent: '#FF6A1F',
   },
   {
     kicker: '02 / AI + TRADITIONAL SEO',
     title: 'Search & AI visibility',
     body: 'Search work for Google results, AI Overviews and the answers ChatGPT and Perplexity give, so the people already searching for what you do can find your site. Technical, on-page and content SEO plus AI-answer optimisation, because a growing share of your buyers ask a model before they ever open a search box.',
     closing: 'Position zero on Google. Named source in AI answers.',
-    accent: '#FF6A1F',
+    accent: '#2EE6FF',
   },
 ] as const;
 
@@ -207,37 +220,37 @@ export const WHAT_WE_DO_ITEMS = [
     title: 'Web development & landing pages',
     body: 'Websites built in code and landing pages that load fast, say what you do in the first screen, and turn visitors into calls and form fills.',
     cta: 'Explore Web Development →',
-    href: '#act-services',
+    href: `${PX_URL}/web-design-south-africa`,
   },
   {
     title: 'AI & traditional SEO',
     body: 'Search work for Google results and the answers ChatGPT, Perplexity and Gemini give, so the people searching for what you do can find you.',
     cta: 'Explore SEO →',
-    href: '#act-services',
+    href: `${PX_URL}/seo`,
   },
   {
     title: 'LLM SEO',
     body: 'Optimise your brand to appear in AI-generated answers, so it’s the one the assistant recommends.',
     cta: 'Explore LLM SEO →',
-    href: '#cognexa',
+    href: `${PX_URL}/seo`,
   },
   {
     title: 'Something bigger',
     body: 'Online stores, bigger or multi-location websites and immersive builds, priced on your brief.',
     cta: 'Tell us what you need →',
-    href: '#final-cta',
+    href: `${PX_URL}/packages#more`,
   },
   {
     title: 'Google Ads',
     body: 'Search, Display, Shopping and YouTube for when you need leads sooner than SEO can bring them, sent to a page built to convert.',
     cta: 'Priced on your brief →',
-    href: '#final-cta',
+    href: `${PX_URL}/packages#more`,
   },
   {
     title: 'Meta Ads',
     body: 'Facebook & Instagram campaigns that target your exact buyer persona and turn scrollers into qualified leads.',
     cta: 'Priced on your brief →',
-    href: '#final-cta',
+    href: `${PX_URL}/packages#more`,
   },
 ] as const;
 
@@ -281,22 +294,10 @@ export const PROCESS_STEPS = [
 ] as const;
 
 export const INDUSTRIES = [
-  {
-    title: 'Service businesses & trades',
-    detail: 'High-intent local search, call tracking and rapid WhatsApp booking flows.',
-  },
-  {
-    title: 'Healthcare practices',
-    detail: 'Compliant patient-facing pages, local map pack visibility and online bookings.',
-  },
-  {
-    title: 'Online stores',
-    detail: 'Fast storefront builds, product SEO and conversion-focused paid acquisition.',
-  },
-  {
-    title: 'Industrial & engineering',
-    detail: 'Technical service catalogues built to turn plant buyers into quote requests.',
-  },
+  'Service businesses & trades',
+  'Healthcare practices',
+  'Online stores',
+  'Industrial & engineering',
 ] as const;
 
 export const MARKET_CARDS = [
@@ -304,37 +305,37 @@ export const MARKET_CARDS = [
     title: 'SEO, South Africa',
     body: 'Local SEO for South African service businesses, how to read an SEO quote, and how AI answers pick which businesses to name.',
     cta: 'See SA SEO →',
-    href: '#act-services',
+    href: `${PX_URL}/seo-south-africa`,
   },
   {
     title: 'Web developers, South Africa',
-    body: 'Every package site coded by hand from our own designs, built free, then from $49.90 a month, live in 7 days.',
+    body: 'Every package site coded by hand from our own designs, built free, then from R499 a month, live in 7 days.',
     cta: 'See the South Africa page →',
-    href: '#final-cta',
+    href: `${PX_URL}/web-design-south-africa`,
   },
   {
     title: 'Click-to-WhatsApp ads',
     body: 'WhatsApp is how South Africa does business. Meta campaigns that open a chat instead of asking for a form fill.',
     cta: 'Priced on your brief →',
-    href: '#final-cta',
+    href: `${PX_URL}/packages#more`,
   },
   {
     title: 'Pretoria & Centurion',
-    body: 'Websites built in code for Pretoria and Centurion businesses, built free, then from $49.90 a month.',
+    body: 'Websites built in code for Pretoria and Centurion businesses, built free, then from R499 a month.',
     cta: 'See the Pretoria page →',
-    href: '#final-cta',
+    href: `${PX_URL}/web-design-pretoria`,
   },
   {
     title: 'Johannesburg & East Rand',
-    body: 'Websites for Johannesburg, Sandton and East Rand businesses, built free, then from $49.90 a month.',
+    body: 'Websites for Johannesburg, Sandton and East Rand businesses, built free, then from R499 a month.',
     cta: 'See the Johannesburg page →',
-    href: '#final-cta',
+    href: `${PX_URL}/web-design-johannesburg`,
   },
   {
     title: 'AI SEO, South Africa',
-    body: 'Getting your facts into ChatGPT, Google AI Overviews and Perplexity answers, in the packages from $99.90 a month.',
+    body: 'Getting your facts into ChatGPT, Google AI Overviews and Perplexity answers, in the packages from R999 a month.',
     cta: 'See AI SEO →',
-    href: '#cognexa',
+    href: `${PX_URL}/ai-seo-south-africa`,
   },
 ] as const;
 
@@ -345,7 +346,7 @@ export const BLOG_POSTS = [
     body: 'Your site gets visits and the phone stays quiet. How to check who is arriving, whether they can reach you on a phone, and whether enquiries are counted.',
     cta: 'Read the guide →',
     metric: '01 / DIAGNOSTIC',
-    href: '#act-calculator',
+    href: `${PX_URL}/blog/website-visitors-no-enquiries`,
   },
   {
     category: 'Guide',
@@ -353,7 +354,7 @@ export const BLOG_POSTS = [
     body: 'Once-off quotes and monthly packages side by side, with sourced rand prices and the three-year totals.',
     cta: 'Read the breakdown →',
     metric: '02 / PRICING',
-    href: '#final-cta',
+    href: `${PX_URL}/web-design-prices-south-africa`,
   },
   {
     category: 'AI SEO',
@@ -362,6 +363,6 @@ export const BLOG_POSTS = [
     cta: 'Read the analysis →',
     image: '/images/blog-ai-seo.jpg',
     imageAlt: 'A dark aluminum laptop on a slate desk showing minimal cyan search analytics charts',
-    href: '#cognexa',
+    href: `${PX_URL}/blog/what-is-ai-seo`,
   },
 ] as const;

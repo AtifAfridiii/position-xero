@@ -1,19 +1,34 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useState } from "react";
-import { CALCULATOR_BOUNDS, type RevenueInputs } from "@/lib/calculator";
+import { useCallback, useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { CALCULATOR_BOUNDS, type RevenueInputs } from "@/lib/calculator";
 import {
-  LIGHT_END,
-  LIGHT_START,
-  getActiveChapter,
+  CHAPTERS,
+  getChapter,
+  LAYER_HOLD,
+  layerOpacity,
+  LAYERS,
+  LIGHT,
+  projectHold,
+  projectIndex,
+  SERVICES,
+  snapV,
+  toScroll,
+  toV,
+  V_END,
+  WORKS,
+  written,
   type ChapterId,
+  type LayerId,
 } from "@/lib/sceneProgress";
+import type { Experience } from "@/three/Experience";
 import { Header } from "./navigation/Header";
 import { ChapterRail } from "./navigation/ChapterRail";
 import { ExperienceLoader } from "./experience/ExperienceLoader";
+import { PointerTrail } from "./experience/PointerTrail";
 import { ExperienceActs } from "./sections/ExperienceActs";
 import { EditorialBand } from "./sections/EditorialBand";
 
@@ -23,13 +38,42 @@ const ExperienceCanvas = dynamic(
   { ssr: false },
 );
 
+const prefersReducedMotion = () =>
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/**
+ * Caption change glitch (reference: letters jitter for a moment as a project caption swaps in).
+ * Brief and restrained: small x offsets, skew and opacity flicker per character, then every
+ * character is reset. Glyphs are never substituted, so no scrambled text can be left behind.
+ */
+function glitchCaption(card: HTMLElement | undefined) {
+  if (!card || prefersReducedMotion()) return;
+  const chars = card.querySelectorAll<HTMLElement>("[data-char]");
+  gsap.killTweensOf(chars);
+  gsap.set(chars, { clearProps: "transform,opacity" });
+  gsap.fromTo(
+    chars,
+    { x: () => gsap.utils.random(-6, 6), skewX: () => gsap.utils.random(-14, 14), opacity: () => gsap.utils.random(0.2, 1) },
+    {
+      x: 0, skewX: 0, opacity: 1, duration: 0.32, ease: "steps(4)",
+      stagger: { each: 0.012, from: "random" },
+      onComplete: () => gsap.set(chars, { clearProps: "transform,opacity" }),
+    },
+  );
+}
+
 export function ExperienceShell() {
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const sceneRef = useRef<Experience | null>(null);
+  const vRef = useRef(-1);
+  const [chapter, setChapter] = useState<ChapterId>("demand");
   const [light, setLight] = useState(false);
-  const [activeChapter, setActiveChapter] = useState<ChapterId>("demand");
-  const [loadPercent, setLoadPercent] = useState(12);
-  const [loadLabel, setLoadLabel] = useState("Initializing 3D studio...");
-  const [showLoader, setShowLoader] = useState(true);
-  const [inRunway, setInRunway] = useState(true);
+  const [railOn, setRailOn] = useState(false);
+  const [headerHidden, setHeaderHidden] = useState(false);
+  const [headerCompact, setHeaderCompact] = useState(false);
+  // load: the plan is drawn; open: it clears while the scene opens and the copy fades in; done: the page as usual.
+  const [phase, setPhase] = useState<"load" | "open" | "done">("load");
+  const openedRef = useRef(false);
 
   const [calcInputs, setCalcInputs] = useState<RevenueInputs>({
     customerValue: CALCULATOR_BOUNDS.customerValue.defaultValue,
@@ -37,96 +81,182 @@ export function ExperienceShell() {
     closeRatePercent: CALCULATOR_BOUNDS.closeRatePercent.defaultValue,
   });
 
-  // Honor ?autostart=1 to dismiss loader immediately for testing & quick access
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    // Safety net only: the loader normally closes on the scene's onReady.
-    const delay = params.get("autostart") === "1" ? 0 : 10000;
-    const timer = window.setTimeout(() => setShowLoader(false), delay);
-    return () => window.clearTimeout(timer);
+  const openScene = useCallback(() => {
+    openedRef.current = true;
+    sceneRef.current?.start();
   }, []);
+  const open = useCallback(() => setPhase((p) => (p === "load" ? "open" : p)), []);
 
-  // Copy entrances, scrubbed to scroll like the reference; skipped for reduced motion.
+  useEffect(() => {
+    // ?autostart=1 skips the loading screen (testing, quick access).
+    if (new URLSearchParams(window.location.search).get("autostart") === "1") {
+      openScene();
+      setPhase("done");
+    }
+    // Safety net only: the page normally opens on the scene's onReady.
+    const timer = window.setTimeout(open, 10000);
+    return () => window.clearTimeout(timer);
+  }, [open, openScene]);
+
+  useEffect(() => {
+    if (phase !== "open") return;
+    const timers = [window.setTimeout(openScene, 150), window.setTimeout(() => setPhase("done"), 1500)];
+    return () => timers.forEach(clearTimeout);
+  }, [phase, openScene]);
+
+  // One scroll clock drives the copy layers, the chrome and the 3D scene. It lives here, not in the
+  // canvas, so the page still works when WebGL is unavailable.
   useEffect(() => {
     gsap.registerPlugin(ScrollTrigger);
-    const mm = gsap.matchMedia();
-    mm.add("(prefers-reduced-motion: no-preference)", () => {
-      gsap.utils.toArray<HTMLElement>("[data-reveal]").forEach((el) => {
-        gsap.from(el, {
-          autoAlpha: 0,
-          y: 40,
-          ease: "power2.out",
-          scrollTrigger: {
-            trigger: el.closest("section, article") ?? el,
-            start: "top 75%",
-            end: "top 25%",
-            scrub: 0.6,
+    const root = rootRef.current;
+    const runway = root?.querySelector<HTMLElement>("#experience-runway");
+    const stage = root?.querySelector<HTMLElement>("#experience-stage");
+    if (!root || !runway || !stage) return;
+    const layers = [...root.querySelectorAll<HTMLElement>("[data-layer]")];
+    const cards = [...root.querySelectorAll<HTMLElement>("[data-work]")];
+    let vh = stage.offsetHeight;
+    let caption = -1;
+    let goingUp = false;
+
+    const apply = (y: number, direction: number) => {
+      const v = toV(y, vh);
+      vRef.current = v;
+      sceneRef.current?.setV(v);
+      for (const el of layers) {
+        const id = el.dataset.layer as LayerId, o = layerOpacity(id, v);
+        el.style.setProperty("--o", String(Math.round(o * 1000) / 1000));
+        el.toggleAttribute("data-on", o > 0.5);
+        if (id === "zero" || id === "method") el.style.setProperty("--d", written(id, v).toFixed(3));
+      }
+      const next = v >= WORKS.in && v < LAYERS.works[2] ? projectIndex(v, cards.length) : -1;
+      if (next !== caption) {
+        cards[caption]?.classList.remove("is-active");
+        cards[next]?.classList.add("is-active");
+        caption = next;
+        glitchCaption(cards[next]);
+      }
+      const now = getChapter(v);
+      root.style.setProperty("--chapter-p", now.progress.toFixed(3));
+      setChapter(now.id);
+      setLight(v >= LIGHT.on && v < LIGHT.off);
+      setRailOn(v >= 0 && v < SERVICES.bare);
+      if (direction) goingUp = direction < 0;
+      setHeaderHidden(v >= SERVICES.bare && !goingUp);
+      setHeaderCompact(v > V_END);
+    };
+
+    const page = ScrollTrigger.create({
+      start: 0,
+      end: "max",
+      onUpdate: (self) => apply(self.scroll(), self.direction),
+      onRefresh: (self) => {
+        vh = stage.offsetHeight;
+        apply(self.scroll(), 0);
+      },
+    });
+    // The page settles on the current beat shortly after scrolling stops, like the reference.
+    const snap = prefersReducedMotion()
+      ? null
+      : ScrollTrigger.create({
+          trigger: runway,
+          start: "top top",
+          end: "bottom bottom",
+          snap: {
+            snapTo: (p, self) => {
+              const span = self ? self.end - self.start : 1;
+              return toScroll(snapV(toV(p * span, vh)), vh) / span;
+            },
+            delay: 0.12,
+            duration: { min: 0.6, max: 0.9 },
+            ease: "power2.out",
+            inertia: false,
           },
         });
-      });
-    });
-    // Works layer: the beat in the middle of the viewport picks the caption.
-    const works = gsap.utils.toArray<HTMLElement>("[data-work]");
-    const beats = gsap.utils
-      .toArray<HTMLElement>("[data-work-beat]")
-      .map((beat, i) =>
-        ScrollTrigger.create({
-          trigger: beat,
-          start: "top center",
-          end: "bottom center",
-          toggleClass: { targets: works[i], className: "is-active" },
-        }),
-      );
+
+    const jump = (v: number, behavior: ScrollBehavior) =>
+      window.scrollTo({ top: Math.max(0, toScroll(v, vh)), behavior });
+
+    // Keyboard focus inside a layer that is not on screen brings its beat on screen.
+    const onFocusIn = (e: FocusEvent) => {
+      const el = e.target as HTMLElement;
+      const layer = el.closest<HTMLElement>("[data-layer]");
+      if (!layer || el === layer) return;
+      const card = cards.indexOf(el.closest<HTMLElement>("[data-work]") as HTMLElement);
+      if (card >= 0) {
+        if (card !== caption) jump(projectHold(card), "instant");
+      } else if (!layer.hasAttribute("data-on")) {
+        jump(LAYER_HOLD[layer.dataset.layer as LayerId], "instant");
+      }
+    };
+    const onClick = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const link = (e.target as Element).closest<HTMLAnchorElement>('a[href^="#"]');
+      const target = link && link.hash !== "#main-content" && document.getElementById(link.hash.slice(1));
+      if (!target) return;
+      e.preventDefault();
+      history.pushState(null, "", link.hash);
+      target.scrollIntoView({ behavior: prefersReducedMotion() ? "instant" : "smooth" });
+    };
+    stage.addEventListener("focusin", onFocusIn);
+    root.addEventListener("click", onClick);
+
     return () => {
-      beats.forEach((b) => b.kill());
-      mm.revert();
+      stage.removeEventListener("focusin", onFocusIn);
+      root.removeEventListener("click", onClick);
+      snap?.kill();
+      page.kill();
+      gsap.killTweensOf("[data-char]");
     };
   }, []);
 
-  const handleScrollProgress = useCallback((p: number) => {
-    setLight(p >= LIGHT_START && p < LIGHT_END);
-    setActiveChapter(getActiveChapter(p).id);
-    // Rail is hidden on the key visual, as in the reference.
-    setInRunway(p > 0.02 && p < 0.995);
-  }, []);
-
-  const handleLoadProgress = useCallback((percent: number, label: string) => {
-    setLoadPercent(percent);
-    setLoadLabel(label);
-  }, []);
-
-  const handleReady = useCallback(() => {
-    window.setTimeout(() => setShowLoader(false), 320);
-  }, []);
+  // However fast the scene was, the X is inked first and stands for a moment.
+  const handleReady = useCallback(async () => {
+    const mark = rootRef.current?.querySelector("[data-mark]");
+    await Promise.allSettled(mark?.getAnimations().map((a) => a.finished) ?? []);
+    window.setTimeout(open, 250);
+  }, [open]);
 
   return (
     <div
+      ref={rootRef}
       className="relative min-h-screen bg-[#05070A] text-[#F2F5F7]"
-      data-chapter={activeChapter}
+      data-chapter={chapter}
       data-tone={light ? "light" : "dark"}
+      data-phase={phase}
     >
-      <ExperienceLoader
-        visible={showLoader}
-        progress={loadPercent}
-        label={loadLabel}
-        onDismiss={() => setShowLoader(false)}
-      />
+      {phase !== "done" && <ExperienceLoader opening={phase === "open"} onDismiss={open} />}
 
-      <ExperienceCanvas
-        runwaySelector="#experience-runway"
-        onScrollProgress={handleScrollProgress}
-        onLoadProgress={handleLoadProgress}
-        onReady={handleReady}
-      />
-
-      <Header />
+      <Header hidden={headerHidden} compact={headerCompact} />
 
       <main id="main-content">
-        <ExperienceActs calcInputs={calcInputs} onCalcChange={setCalcInputs} />
+        <div id="experience-runway">
+          {/* Link targets: native anchors land on each chapter's resting point. */}
+          {[...CHAPTERS, { anchorId: "cognexa", at: LAYER_HOLD.cognexa }].map(({ anchorId, at }) => (
+            <span
+              key={anchorId}
+              id={anchorId}
+              aria-hidden="true"
+              className="absolute left-0"
+              style={{ top: anchorId === "act-demand" ? 0 : `calc(${at * 100}vh + 100px)` }}
+            />
+          ))}
+          <div id="experience-stage">
+            <ExperienceCanvas
+              sceneRef={sceneRef}
+              vRef={vRef}
+              openedRef={openedRef}
+              onReady={handleReady}
+            />
+            <PointerTrail />
+            <div className="px-enter">
+              <ExperienceActs calcInputs={calcInputs} onCalcChange={setCalcInputs} />
+            </div>
+          </div>
+        </div>
         <EditorialBand />
       </main>
 
-      <ChapterRail activeChapter={activeChapter} visible={inRunway} />
+      <ChapterRail activeChapter={chapter} visible={railOn} />
     </div>
   );
 }

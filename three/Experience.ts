@@ -1,294 +1,171 @@
 import * as THREE from 'three';
-import { sampleCameraState } from '@/lib/sceneProgress';
-import { PROJECTS } from '@/lib/constants';
+import { PROJECTS, SERVICE_PANELS } from '@/lib/constants';
 import { AssetManager } from './AssetManager';
-import { setupStudioLighting, type LightingRig } from './Lighting';
-import { buildXeroScene, type XeroSceneRig } from './objects/XeroScene';
+import { XeroScene } from './objects/XeroScene';
 
 export interface ExperienceOptions {
   container: HTMLElement;
+  /** Scroll clock at start-up. */
+  v: number;
   reducedMotion?: boolean;
-  onProgress?: (percent: number, label: string) => void;
   onReady?: () => void;
   onContextLost?: () => void;
 }
 
 function detectSoftwareGl(): boolean {
-  if (typeof document === 'undefined') return true;
-  const probeCanvas = document.createElement('canvas');
-  const gl = probeCanvas.getContext('webgl2') || probeCanvas.getContext('webgl');
+  const gl = document.createElement('canvas').getContext('webgl2');
   if (!gl) return true;
   const ext = gl.getExtension('WEBGL_debug_renderer_info');
-  const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
-  const rendererName = String(gl.getParameter(param) || '');
+  const name = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || '');
   gl.getExtension('WEBGL_lose_context')?.loseContext();
-  return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(rendererName);
+  return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(name);
 }
 
-// Reusable scratch math objects (zero allocations per frame)
-const _lookTarget = new THREE.Vector3();
-
+/** Owns the renderer, the frame loop and the lifecycle; XeroScene owns everything that is drawn. */
 export class Experience {
   private readonly container: HTMLElement;
-  private readonly scene: THREE.Scene;
-  private readonly camera: THREE.PerspectiveCamera;
   private readonly renderer: THREE.WebGLRenderer;
-  private readonly isSoftwareGl: boolean;
   private readonly assets: AssetManager;
-  private readonly lighting: LightingRig;
-  private readonly reducedMotion: boolean;
+  private readonly lite: boolean;
+  private readonly still: boolean;
+  private readonly observer: ResizeObserver;
+  private scene: XeroScene | null = null;
 
-  private xero: XeroSceneRig | null = null;
-
-  private targetScroll = 0;
-  private currentScroll = 0;
-  private pointerX = 0;
-  private pointerY = 0;
-
+  private v: number;
+  private dirty = true;
   private frameId = 0;
-  private lastTime = 0;
-  private elapsed = 0;
-  /** Time-based load intro, 0..1 over INTRO_MS after the scene is ready. */
-  private intro = -0.3;
+  private last = 0;
+  private intro = 0;
+  private opened = false;
+  private ratio: number;
+  private slow = 0;
+  private black = false;
   private disposed = false;
-  private renderBusy = false;
-  private renderDirty = false;
-  private resizeObserver: ResizeObserver | null = null;
 
   constructor(private readonly options: ExperienceOptions) {
     this.container = options.container;
-    this.reducedMotion = Boolean(options.reducedMotion);
-    this.isSoftwareGl = detectSoftwareGl();
+    this.v = options.v;
+    this.lite = detectSoftwareGl();
+    // Software rendering cannot animate: it draws a still frame whenever the scroll position changes.
+    this.still = this.lite || Boolean(options.reducedMotion);
+    this.ratio = this.lite ? 0.5 : Math.min(window.devicePixelRatio || 1, 2);
 
-    this.scene = new THREE.Scene();
+    this.renderer = new THREE.WebGLRenderer({ antialias: !this.lite, powerPreference: 'high-performance' });
+    // Shaders write display values directly.
+    this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+    const canvas = this.renderer.domElement;
+    canvas.style.cssText = 'display:block;width:100%;height:100%';
+    canvas.addEventListener('webglcontextlost', this.onContextLost);
+    this.container.appendChild(canvas);
 
-    const width = Math.max(1, this.container.clientWidth || window.innerWidth);
-    const height = Math.max(1, this.container.clientHeight || window.innerHeight);
-
-    const initCam = sampleCameraState(0, width);
-    this.camera = new THREE.PerspectiveCamera(initCam.fov, width / height, 0.1, 240);
-    this.camera.position.set(initCam.pos.x, initCam.pos.y, initCam.pos.z);
-    this.camera.lookAt(initCam.target.x, initCam.target.y, initCam.target.z);
-
-    this.renderer = new THREE.WebGLRenderer({
-      antialias: !this.isSoftwareGl,
-      powerPreference: 'high-performance',
-      alpha: false,
-    });
-    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
-    this.renderer.setPixelRatio(
-      this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2),
-    );
-    this.renderer.setSize(width, height, false);
-
-    this.renderer.domElement.style.width = '100%';
-    this.renderer.domElement.style.height = '100%';
-    this.renderer.domElement.style.display = 'block';
-    this.renderer.domElement.setAttribute('aria-hidden', 'true');
-    this.container.appendChild(this.renderer.domElement);
-
-    this.renderer.domElement.addEventListener(
-      'webglcontextlost',
-      this.handleContextLost,
-      false,
-    );
-
-    this.lighting = setupStudioLighting(this.scene, this.renderer, this.isSoftwareGl);
-    this.assets = new AssetManager(this.renderer, options.onProgress);
-
-    this.resizeObserver = new ResizeObserver(() => this.handleResize());
-    this.resizeObserver.observe(this.container);
-    window.addEventListener('pointermove', this.handlePointerMove, { passive: true });
+    this.assets = new AssetManager(this.renderer);
+    this.observer = new ResizeObserver(() => this.resize());
+    this.observer.observe(this.container);
+    if (!this.still) window.addEventListener('pointermove', this.onPointer, { passive: true });
   }
 
   async init(): Promise<void> {
     try {
-      // Canvas-drawn lettering needs the display face loaded first.
+      // Canvas-drawn lettering needs the display faces loaded first.
       await document.fonts.ready;
-      const faces = await Promise.all(
-        PROJECTS.map((p) =>
-          p.image
-            ? this.assets.loadShowcaseImage(p.image).catch(() =>
-                this.assets.createProceduralPlateTexture(p.index, p.name, p.categorySpec, p.accent),
-              )
-            : this.assets.createProceduralPlateTexture(p.index, p.name, p.categorySpec, p.accent),
-        ),
-      );
+      const [faces, panels] = await Promise.all([PROJECTS, SERVICE_PANELS].map((set) => Promise.all(
+        set.map((p) => this.assets.loadShowcaseImage(p.image).catch(() =>
+          this.assets.createProceduralPlateTexture(p.index, p.name, p.categorySpec, p.accent))),
+      )));
       if (this.disposed) return;
-      this.xero = buildXeroScene(faces, this.isSoftwareGl);
-      this.scene.add(this.xero.group);
-      this.xero.setAspect(this.camera.aspect);
-
-      if (!this.isSoftwareGl) {
-        this.renderer.compile(this.scene, this.camera);
-      }
-
-      this.applyCameraImmediate(this.targetScroll);
-      this.container.setAttribute('data-experience-ready', 'true');
-      this.options.onProgress?.(100, 'Ready');
-      this.options.onReady?.();
-
-      this.lastTime = performance.now();
-      if (this.isSoftwareGl) {
-        this.requestRender();
-      } else {
-        this.tick();
-      }
+      this.scene = new XeroScene(faces, panels, this.lite);
+      this.resize();
+      this.last = performance.now();
+      this.frame(this.last);
     } catch (err) {
       console.error('Experience init error:', err);
-      this.container.setAttribute('data-experience-ready', 'true');
-      this.options.onReady?.();
+    }
+    this.container.setAttribute('data-experience-ready', 'true');
+    this.options.onReady?.();
+  }
+
+  /** Runs the opening. Until then the scene holds its first frame, with everything loaded and compiled. */
+  start(): void {
+    this.opened = true;
+  }
+
+  /** Scroll clock from the page (lib/sceneProgress.ts). */
+  setV(v: number): void {
+    if (Number.isFinite(v) && v !== this.v) {
+      this.v = v;
+      this.dirty = true;
     }
   }
 
-  private readonly handleContextLost = (e: Event) => {
+  private readonly onPointer = (e: PointerEvent) => {
+    if (e.pointerType === 'mouse') this.scene?.pointer.set((e.clientX / window.innerWidth) * 2 - 1, 1 - (e.clientY / window.innerHeight) * 2);
+  };
+
+  private readonly onContextLost = (e: Event) => {
     e.preventDefault();
     this.options.onContextLost?.();
   };
 
-  private readonly handlePointerMove = (e: PointerEvent) => {
-    if (this.reducedMotion || window.innerWidth < 1024) return;
-    this.pointerX = (e.clientX / window.innerWidth - 0.5) * 2;
-    this.pointerY = (e.clientY / window.innerHeight - 0.5) * 2;
-    if (this.isSoftwareGl) {
-      this.requestRender();
-    }
-  };
-
-  setScrollProgress(progress: number): void {
-    this.targetScroll = Math.min(1, Math.max(0, Number.isFinite(progress) ? progress : 0));
-    if (this.reducedMotion) {
-      this.currentScroll = this.targetScroll;
-    }
-    if (this.isSoftwareGl) {
-      this.currentScroll = this.targetScroll;
-      this.requestRender();
-    }
-  }
-
-  private applyCameraImmediate(progress: number): void {
-    const w = this.container.clientWidth || window.innerWidth;
-    const state = sampleCameraState(progress, w);
-    if (Math.abs(this.camera.fov - state.fov) > 0.1) {
-      this.camera.fov = state.fov;
-      this.camera.updateProjectionMatrix();
-    }
-    const px = this.reducedMotion ? 0 : this.pointerX * 0.45;
-    const py = this.reducedMotion ? 0 : -this.pointerY * 0.25;
-    this.camera.position.set(state.pos.x + px, state.pos.y + py, state.pos.z);
-    _lookTarget.set(state.target.x, state.target.y, state.target.z);
-    this.camera.lookAt(_lookTarget);
-  }
-
-  private updateSceneObjects(dt: number): void {
-    if (!this.xero) return;
-    if (!this.reducedMotion) this.elapsed += dt;
-    // Intro advances on real time even when idle motion is off; reduced motion skips it.
-    this.intro = this.reducedMotion ? 1 : Math.min(1, this.intro + dt / 1.6);
-    this.xero.update(this.currentScroll, this.elapsed, this.intro);
-    if (this.intro < 1 && this.isSoftwareGl) this.requestRender();
-    this.renderer.setClearColor(this.xero.background);
-    (this.scene.fog as THREE.FogExp2).color.copy(this.xero.background);
-    this.lighting.rimWarm.position.z = this.camera.position.z - 8;
-  }
-
-  private afterDraw(cb: () => void): void {
-    const gl = this.renderer.getContext() as WebGL2RenderingContext;
-    if (typeof gl.fenceSync === 'function') {
-      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-      gl.flush();
-      const poll = () => {
-        if (this.disposed) {
-          if (sync) gl.deleteSync(sync);
-          return;
-        }
-        const status = sync ? gl.getSyncParameter(sync, gl.SYNC_STATUS) : gl.SIGNALED;
-        if (status === gl.UNSIGNALED) {
-          this.frameId = window.setTimeout(poll, 5);
-        } else {
-          if (sync) gl.deleteSync(sync);
-          this.frameId = window.setTimeout(cb, 80);
-        }
-      };
-      this.frameId = window.setTimeout(poll, 5);
-    } else {
-      this.frameId = window.setTimeout(cb, 80);
-    }
-  }
-
-  private requestRender(): void {
-    if (this.disposed) return;
-    if (this.renderBusy) {
-      this.renderDirty = true;
+  private readonly frame = (now: number) => {
+    if (this.disposed || !this.scene) return;
+    this.frameId = requestAnimationFrame(this.frame);
+    // Nothing to draw once the stage has scrolled away.
+    if (this.v > 27.2) {
+      this.last = now;
       return;
     }
-    this.renderBusy = true;
-    this.frameId = requestAnimationFrame(() => {
-      if (this.disposed) return;
-      this.renderDirty = false;
-      this.applyCameraImmediate(this.currentScroll);
-      this.updateSceneObjects(0.016);
-      this.renderer.render(this.scene, this.camera);
-      const done = () => {
-        this.renderBusy = false;
-        if (this.renderDirty) this.requestRender();
-      };
-      if (this.isSoftwareGl) {
-        this.afterDraw(done);
-      } else {
-        done();
-      }
-    });
-  }
-
-  private readonly tick = () => {
-    if (this.disposed) return;
-    const now = performance.now();
-    const dt = Math.min(0.05, Math.max(0.001, (now - this.lastTime) / 1000));
-    this.lastTime = now;
-
-    this.currentScroll = this.reducedMotion
-      ? this.targetScroll
-      : THREE.MathUtils.damp(this.currentScroll, this.targetScroll, 7.5, dt);
-
-    this.applyCameraImmediate(this.currentScroll);
-    this.updateSceneObjects(dt);
-    this.renderer.render(this.scene, this.camera);
-
-    this.frameId = requestAnimationFrame(this.tick);
+    if (this.still) {
+      if (!this.dirty) return;
+      this.dirty = false;
+      this.scene.update(this.v, 0, 10, true);
+      this.scene.render(this.renderer);
+      return;
+    }
+    if (this.intro && !this.opened) {
+      this.last = now;
+      return;
+    }
+    // The first frame jumps straight to the current scroll position.
+    const dt = this.intro ? Math.min(0.1, Math.max(0.001, (now - this.last) / 1000)) : 0;
+    this.last = now;
+    this.intro += dt || 0.001;
+    this.scene.update(this.v, dt, this.intro, false);
+    // Under the Cognexa copy the scene is black: one such frame is enough.
+    if (!(this.black && this.scene.black)) this.scene.render(this.renderer);
+    this.black = this.scene.black;
+    this.keepUp(dt);
   };
 
-  private handleResize(): void {
-    if (this.disposed) return;
-    const w = Math.max(1, this.container.clientWidth || window.innerWidth);
-    const h = Math.max(1, this.container.clientHeight || window.innerHeight);
-    this.camera.aspect = w / h;
-    this.xero?.setAspect(this.camera.aspect);
-    const camState = sampleCameraState(this.currentScroll, w);
-    this.camera.fov = camState.fov;
-    this.camera.updateProjectionMatrix();
-    this.renderer.setSize(w, h, false);
-    if (this.isSoftwareGl) {
-      this.requestRender();
+  /** ponytail: one-way quality drop. If frames stay slow, render fewer pixels; a reload starts fresh. */
+  private keepUp(dt: number) {
+    if (this.intro < 2) return;
+    this.slow = dt > 0.028 ? this.slow + 1 : Math.max(0, this.slow - 2);
+    if (this.slow > 45 && this.ratio > 0.7) {
+      this.ratio = Math.max(0.7, this.ratio * 0.8);
+      this.slow = 0;
+      this.resize();
     }
+  }
+
+  private resize(): void {
+    if (this.disposed) return;
+    const w = Math.max(1, this.container.clientWidth), h = Math.max(1, this.container.clientHeight);
+    this.renderer.setPixelRatio(this.ratio);
+    this.renderer.setSize(w, h, false);
+    this.scene?.resize(w, h, this.ratio);
+    this.dirty = true;
+    this.black = false;
   }
 
   dispose(): void {
     this.disposed = true;
     cancelAnimationFrame(this.frameId);
-    window.clearTimeout(this.frameId);
-    window.removeEventListener('pointermove', this.handlePointerMove);
-    this.resizeObserver?.disconnect();
-    this.renderer.domElement.removeEventListener('webglcontextlost', this.handleContextLost);
-
-    this.xero?.dispose();
+    this.observer.disconnect();
+    window.removeEventListener('pointermove', this.onPointer);
+    this.renderer.domElement.removeEventListener('webglcontextlost', this.onContextLost);
+    this.scene?.dispose();
     this.assets.dispose();
-    this.lighting.dispose();
     this.renderer.dispose();
-    if (this.renderer.domElement.parentNode === this.container) {
-      this.container.removeChild(this.renderer.domElement);
-    }
+    this.renderer.domElement.remove();
   }
 }

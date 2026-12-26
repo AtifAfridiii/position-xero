@@ -1,119 +1,104 @@
-export type ChapterId =
-  | 'demand'
-  | 'proof'
-  | 'position-zero'
-  | 'calculator'
-  | 'method'
-  | 'services';
+/**
+ * One scroll clock for the whole runway: v = (scrollY - 100px) / viewport height.
+ * Measured on the live reference at 1440x900 and confirmed at 390x844: every copy change, chapter
+ * change, 3D beat and resting point sits on this scale, whatever the screen size.
+ */
+export type ChapterId = 'demand' | 'proof' | 'position-zero' | 'calculator' | 'method' | 'services';
 
-export interface ChapterDefinition {
-  id: ChapterId;
-  label: string;
-  start: number;
-  end: number;
-  anchorId: string;
-}
+/** Constant gap after the key visual, in px. */
+export const LEAD_PX = 100;
+/** Runway length in viewport heights (plus LEAD_PX); the sticky stage releases one screen earlier. */
+export const RUNWAY_VH = 27.7;
+export const V_END = RUNWAY_VH - 1;
 
-// Chapter boundaries measured from the reference runway offsets
-// (kv 0 · works-intro 1000 · mission-in 10270 · calc 13060 · vision 15400 · service-in 18370 of 25030px).
-export const CHAPTERS: ChapterDefinition[] = [
-  { id: 'demand', label: 'DEMAND', start: 0, end: 0.04, anchorId: 'act-demand' },
-  { id: 'proof', label: 'PROOF', start: 0.04, end: 0.41, anchorId: 'act-proof' },
-  { id: 'position-zero', label: 'POSITION ZERO', start: 0.41, end: 0.52, anchorId: 'act-position-zero' },
-  { id: 'calculator', label: 'CALCULATOR', start: 0.52, end: 0.615, anchorId: 'act-calculator' },
-  { id: 'method', label: 'METHOD', start: 0.615, end: 0.734, anchorId: 'act-method' },
-  { id: 'services', label: 'SERVICES', start: 0.734, end: 1.0, anchorId: 'act-services' },
-];
-
-/** Light (white grid) phase spans Position Zero → Method, as in the reference. */
-export const LIGHT_START = 0.41;
-export const LIGHT_END = 0.734;
-/** Project showcase span: the X mark turns once per project inside it. */
-export const WORKS_START = 0.133;
-export const WORKS_END = 0.36;
-
-export interface Vec3Tuple {
-  x: number;
-  y: number;
-  z: number;
-}
-
-export interface CameraKeyframe {
-  t: number;
-  pos: Vec3Tuple;
-  target: Vec3Tuple;
-}
-
-// Camera sits inside the grid cylinder looking at the X mark at the origin.
-export const CAMERA_KEYFRAMES: CameraKeyframe[] = [
-  { t: 0.0, pos: { x: 0, y: 0, z: 11 }, target: { x: 0, y: 0, z: 0 } }, // XERO title
-  { t: 0.035, pos: { x: -1.2, y: 0.2, z: 10 }, target: { x: -2.4, y: 0, z: 0 } }, // hero copy left, X right
-  { t: 0.09, pos: { x: 1.5, y: 0.6, z: 12.5 }, target: { x: -1.4, y: 0, z: 0 } }, // WORKS words drift
-  { t: 0.133, pos: { x: 0, y: 0, z: 10.5 }, target: { x: 0, y: 0, z: 0 } }, // showcase framing
-  { t: 0.36, pos: { x: 0, y: 0, z: 10.5 }, target: { x: 0, y: 0, z: 0 } },
-  { t: 0.41, pos: { x: 0, y: 1.2, z: 15 }, target: { x: 0, y: 0, z: 0 } }, // pull back into light grid
-  { t: 0.734, pos: { x: 0, y: 1.2, z: 15 }, target: { x: 0, y: 0, z: 0 } },
-  { t: 0.78, pos: { x: 2, y: 0, z: 9 }, target: { x: 0.5, y: 0, z: -2 } }, // services: close to the mark
-  { t: 1.0, pos: { x: -2, y: 0.4, z: 8 }, target: { x: 0.5, y: 0, z: -2 } },
-];
+export const toV = (scrolled: number, vh: number) => (scrolled - LEAD_PX) / vh;
+export const toScroll = (v: number, vh: number) => v * vh + LEAD_PX;
 
 export function clamp01(value: number): number {
   if (!Number.isFinite(value)) return 0;
   return Math.min(1, Math.max(0, value));
 }
 
-export function getActiveChapter(progress: number): ChapterDefinition {
-  const p = clamp01(progress);
-  for (let i = CHAPTERS.length - 1; i >= 0; i--) {
-    if (p >= CHAPTERS[i].start) {
-      return CHAPTERS[i];
-    }
-  }
-  return CHAPTERS[0];
+/** `at` is the resting position a link to the chapter scrolls to. */
+export const CHAPTERS: { id: ChapterId; label: string; start: number; anchorId: string; at: number }[] = [
+  { id: 'demand', label: 'DEMAND', start: -1, anchorId: 'act-demand', at: 0.55 },
+  { id: 'proof', label: 'PROOF', start: 2.6, anchorId: 'act-proof', at: 3.6 },
+  { id: 'position-zero', label: 'POSITION ZERO', start: 11.302, anchorId: 'act-position-zero', at: 11.3 },
+  { id: 'calculator', label: 'CALCULATOR', start: 13.4, anchorId: 'act-calculator', at: 14.4 },
+  { id: 'method', label: 'METHOD', start: 16, anchorId: 'act-method', at: 17 },
+  { id: 'services', label: 'SERVICES', start: 17.85, anchorId: 'act-services', at: 21.3 },
+];
+
+export function getChapter(v: number) {
+  let i = CHAPTERS.length - 1;
+  while (i > 0 && v < CHAPTERS[i].start) i--;
+  const end = CHAPTERS[i + 1]?.start ?? V_END;
+  return { id: CHAPTERS[i].id, index: i, progress: clamp01((v - CHAPTERS[i].start) / (end - CHAPTERS[i].start)) };
 }
 
-export function sampleCameraState(
-  rawProgress: number,
-  viewportWidth: number,
-): { pos: Vec3Tuple; target: Vec3Tuple; fov: number } {
-  const p = clamp01(rawProgress);
-  let a = CAMERA_KEYFRAMES[0];
-  let b = CAMERA_KEYFRAMES[CAMERA_KEYFRAMES.length - 1];
+/** Light act (Position Zero to Method): a white wipe follows the scroll from `on` to `full`; chrome flips at `on`. */
+export const LIGHT = { on: 10.3, full: 11.3, off: 19.24 };
 
-  for (let i = 0; i < CAMERA_KEYFRAMES.length - 1; i++) {
-    if (p >= CAMERA_KEYFRAMES[i].t && p <= CAMERA_KEYFRAMES[i + 1].t) {
-      a = CAMERA_KEYFRAMES[i];
-      b = CAMERA_KEYFRAMES[i + 1];
-      break;
-    }
-  }
+/** Services beats: the second panel, header and rail leaving, the Cognexa page flying in, that page gone dark. */
+export const SERVICES = { second: 21.93, bare: 23.3, page: 23.5, dark: 25.38 };
 
-  const span = Math.max(0.0001, b.t - a.t);
-  const localT = clamp01((p - a.t) / span);
-  // Smooth cubic ease in/out per segment
-  const ease = localT * localT * (3 - 2 * localT);
+/** Copy layers: [fade in from, full by, fade out from, gone by]. Equal pairs are switches, timed in CSS. */
+export const LAYERS = {
+  kv: [-1, -1, 0, 0.09],
+  cues: [-1, -1, 0, 0],
+  hero: [0, 0.208, 0.884, 1.144],
+  statement: [1.352, 1.56, 2.236, 2.6],
+  works: [2.6, 2.6, LIGHT.on, LIGHT.on],
+  zero: [LIGHT.on, LIGHT.on, 13.4, 13.9],
+  calculator: [13.42, 14.05, 16, 16.5],
+  method: [16, 16, 17.8, 18.3],
+  'service-1': [19.62, 19.62, SERVICES.second, SERVICES.second],
+  'service-2': [SERVICES.second, SERVICES.second, SERVICES.page, SERVICES.page],
+  // One progress value: globals.css turns it into copy, frame and ground.
+  cognexa: [25.05, 26, 26.55, 26.72],
+} as const satisfies Record<string, readonly [number, number, number, number]>;
+export type LayerId = keyof typeof LAYERS;
 
-  const isMobile = viewportWidth < 768;
-  const isTablet = viewportWidth >= 768 && viewportWidth < 1024;
-  // Phones: centre the mark and pull back so it fits a portrait frame.
-  const xScale = isMobile ? 0.2 : isTablet ? 0.6 : 1.0;
-  const zOffset = isMobile ? 2.5 : isTablet ? 1.5 : 0;
-  const yOffset = 0;
-  // Phones: aim slightly above the mark so it sits below the stacked caption.
-  const targetY = isMobile ? 0.6 : 0;
-  const fov = isMobile ? 55 : isTablet ? 50 : 44;
+const ramp = (a: number, b: number, v: number) => (b > a ? clamp01((v - a) / (b - a)) : v >= a ? 1 : 0);
+export function layerOpacity(id: LayerId, v: number): number {
+  const [a, b, c, d] = LAYERS[id];
+  return ramp(a, b, v) * (1 - ramp(c, d, v));
+}
 
-  return {
-    pos: {
-      x: (a.pos.x + (b.pos.x - a.pos.x) * ease) * xScale,
-      y: a.pos.y + (b.pos.y - a.pos.y) * ease + yOffset,
-      z: a.pos.z + (b.pos.z - a.pos.z) * ease + zOffset,
-    },
-    target: {
-      x: (a.target.x + (b.target.x - a.target.x) * ease) * xScale,
-      y: a.target.y + (b.target.y - a.target.y) * ease + targetY,
-      z: a.target.z + (b.target.z - a.target.z) * ease,
-    },
-    fov,
-  };
+/** The two titled light sections write themselves in with the scroll: [from, skip, done]. At `skip` the pen jumps ahead. */
+const WRITING = { zero: [LIGHT.on, 10.85, LIGHT.full], method: [16, 16.5, 17] } as const;
+export function written(id: keyof typeof WRITING, v: number): number {
+  const [from, skip, done] = WRITING[id];
+  return clamp01(v < skip ? 0.68 * (v - from) : 1 - 0.68 * (done - v));
+}
+
+/** Where a keyboard focus inside a layer should bring the page. */
+export const LAYER_HOLD: Record<LayerId, number> = {
+  kv: -1, cues: -1, hero: 0.55, statement: 1.9, works: 3.6, zero: 11.3,
+  calculator: 14.4, method: 17, 'service-1': 21.3, 'service-2': 22.7, cognexa: 26.51,
+};
+
+/** Project ring: seven screens between `in` and `out`, each in front for one `beat`. */
+export const WORKS = { in: 3.1, beat: 0.9, out: 9.4 };
+export function projectIndex(v: number, count: number): number {
+  return Math.min(count - 1, Math.max(0, Math.floor((v - WORKS.in) / WORKS.beat + 1e-6)));
+}
+/** Where the page rests on project i. */
+export const projectHold = (i: number) => 3.6 + 0.88333 * i;
+
+/** Resting points: shortly after scrolling stops, the page eases to the hold of the beat it is in. */
+const SNAPS: [from: number, to: number, hold: number][] = [
+  [9.9, 10.85, 10.4],
+  [10.85, 11.8, 11.3],
+  [11.8, 13.35, 12.3],
+  [13.35, 15.7, 14.4],
+  [15.7, 17.4, 17],
+  [17.4, 19.55, 17.8],
+  [19.55, 22, 21.3],
+  [22, 24.8, 22.7],
+  [24.8, 26.7, 26.51],
+];
+export function snapV(v: number): number {
+  if (v >= 3.5 && v < 8.46) return projectHold(Math.min(5, Math.round((v - 3.6) / 0.88333)));
+  return SNAPS.find(([a, b]) => v >= a && v < b)?.[2] ?? v;
 }

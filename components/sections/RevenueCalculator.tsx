@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo } from 'react';
+import type { CSSProperties } from 'react';
 import {
   CALCULATOR_BOUNDS,
   calculateMissedRevenue,
@@ -14,207 +14,107 @@ interface RevenueCalculatorProps {
   onChange: (next: RevenueInputs) => void;
 }
 
-export function RevenueCalculator({ inputs, onChange }: RevenueCalculatorProps) {
-  const result = useMemo(() => calculateMissedRevenue(inputs), [inputs]);
+const FIELDS: {
+  key: keyof RevenueInputs; id: string; testId: string; label: string; min: string; max: string; format: (n: number) => string;
+}[] = [
+  { key: 'customerValue', id: 'calc-customer-value', testId: 'calc-value-output', label: 'What’s a new customer worth to you?', min: 'R250', max: 'R20,000+', format: formatZar },
+  { key: 'monthlyLeads', id: 'calc-monthly-leads', testId: 'calc-leads-output', label: 'How many qualified leads a month?', min: '5', max: '100', format: String },
+  { key: 'closeRatePercent', id: 'calc-close-rate', testId: 'calc-close-output', label: 'What share of those do you close?', min: '1%', max: '50%', format: (n) => `${n}%` },
+];
 
-  const valuePct =
-    ((inputs.customerValue - CALCULATOR_BOUNDS.customerValue.min) /
-      (CALCULATOR_BOUNDS.customerValue.max - CALCULATOR_BOUNDS.customerValue.min)) *
-    100;
-  const leadsPct =
-    ((inputs.monthlyLeads - CALCULATOR_BOUNDS.monthlyLeads.min) /
-      (CALCULATOR_BOUNDS.monthlyLeads.max - CALCULATOR_BOUNDS.monthlyLeads.min)) *
-    100;
-  const closePct =
-    ((inputs.closeRatePercent - CALCULATOR_BOUNDS.closeRatePercent.min) /
-      (CALCULATOR_BOUNDS.closeRatePercent.max - CALCULATOR_BOUNDS.closeRatePercent.min)) *
-    100;
+const bound = 'font-mono-tech row-start-2 text-[13px] tracking-[0.06em] tabular-nums text-[rgba(16,22,28,0.42)] leading-[normal] wide:row-start-4 wide:text-[9px] wide:tracking-[0.14em]';
+
+/** Spacing steps per layout: phone / default desktop / `mid` / `short` windows (measured, see lib/sceneProgress.ts for the clock). */
+export function RevenueCalculator({ inputs, onChange }: RevenueCalculatorProps) {
+  const result = calculateMissedRevenue(inputs);
 
   return (
     <div
       id="calculator-panel"
-      className="w-full max-w-[560px] px-6 text-center text-[#10161C] md:px-0"
+      className="absolute inset-x-[6vw] top-[calc(50%+20px)] mx-auto max-w-[560px] -translate-y-1/2 text-center text-[#10161C] wide:top-[calc(47.5%+63.7px)]"
     >
-      <p className="font-mono-tech text-[10px] font-medium tracking-[0.3em] text-[#FF6A1F]">
-        FREE—TOOL
+      <p className="font-mono-tech text-[13px] leading-[normal] tracking-[0.2em] text-[#FF6A1F] wide:text-[10px] wide:tracking-[0.28em]">
+        FREE TOOL
       </p>
-      <h2 className="font-display mx-auto mt-2 max-w-[320px] text-[24px] font-semibold leading-[1.15] tracking-[-0.02em] text-[#10161C] md:text-[26px]">
+      <h2 className="font-display text-balance mt-[7px] text-[19px] font-bold leading-[1.1] tracking-[-0.02em] wide:mt-[15px] wide:text-[min(2.8vw,36px)] mid:mt-[10px] mid:text-[26px] short:text-[min(2.2vw,26px)]">
         How much revenue are missed leads costing you?
       </h2>
-      <p className="mx-auto mt-3 max-w-[350px] text-[14px] leading-[1.65] text-[#1A2129]">
-        Set your own three numbers to see what a month of qualified leads would be
-        worth to your business.
+      <p className="mx-auto mt-[6px] max-w-[396px] text-[13px] leading-[19.5px] text-[#46525C] wide:mt-[12px] wide:text-[14px] wide:leading-[23.1px] mid:mt-[10px] short:mt-[8px] short:text-[13px] short:leading-[20.8px] [@media(min-width:821px)_and_(max-height:740px)]:hidden">
+        Set your own three numbers to see what a month of qualified leads would
+        be worth to your business.
       </p>
 
-      <div className="mt-5 space-y-4">
-        {/* Slider 1: Customer Value */}
-        <div>
-          <div className="flex flex-col items-center gap-0.5">
-            <label
-              htmlFor="calc-customer-value"
-              className="text-[13px] text-[#10161C]"
-            >
-              What’s a new customer worth to you?
-            </label>
-            <output
-              htmlFor="calc-customer-value"
-              data-testid="calc-value-output"
-              className="font-display text-[20px] font-bold tabular-nums text-[#10161C]"
-            >
-              {formatZar(inputs.customerValue)}
-            </output>
-          </div>
-          <div
-            className="mt-3 flex h-4 items-center"
-            style={{
-              backgroundImage: `linear-gradient(to right, #FF6A1F 0%, #FF6A1F ${valuePct}%, rgba(16,22,28,0.18) ${valuePct}%, rgba(16,22,28,0.18) 100%)`,
-              backgroundSize: '100% 2px',
-              backgroundRepeat: 'no-repeat',
-              backgroundPosition: 'center',
-            }}
-          >
-            <input
-              id="calc-customer-value"
-              type="range"
-              min={CALCULATOR_BOUNDS.customerValue.min}
-              max={CALCULATOR_BOUNDS.customerValue.max}
-              step={CALCULATOR_BOUNDS.customerValue.step}
-              value={inputs.customerValue}
-              onChange={(e) =>
-                onChange({ ...inputs, customerValue: Number(e.target.value) })
-              }
-              className="px-slider"
-            />
-          </div>
-          <div className="font-mono-tech mt-1 flex justify-between text-[11px] tabular-nums text-[#4E5A65]">
-            <span>R250</span>
-            <span>R20,000+</span>
-          </div>
-        </div>
-
-        {/* Slider 2: Monthly Leads */}
-        <div>
-          <div className="flex flex-col items-center gap-0.5">
-            <label
-              htmlFor="calc-monthly-leads"
-              className="text-[13px] text-[#10161C]"
-            >
-              How many qualified leads a month?
-            </label>
-            <output
-              htmlFor="calc-monthly-leads"
-              data-testid="calc-leads-output"
-              className="font-display text-[20px] font-bold tabular-nums text-[#10161C]"
-            >
-              {inputs.monthlyLeads}
-            </output>
-          </div>
-          <div
-            className="mt-3 flex h-4 items-center"
-            style={{
-              backgroundImage: `linear-gradient(to right, #FF6A1F 0%, #FF6A1F ${leadsPct}%, rgba(16,22,28,0.18) ${leadsPct}%, rgba(16,22,28,0.18) 100%)`,
-              backgroundSize: '100% 2px',
-              backgroundRepeat: 'no-repeat',
-              backgroundPosition: 'center',
-            }}
-          >
-            <input
-              id="calc-monthly-leads"
-              type="range"
-              min={CALCULATOR_BOUNDS.monthlyLeads.min}
-              max={CALCULATOR_BOUNDS.monthlyLeads.max}
-              step={CALCULATOR_BOUNDS.monthlyLeads.step}
-              value={inputs.monthlyLeads}
-              onChange={(e) =>
-                onChange({ ...inputs, monthlyLeads: Number(e.target.value) })
-              }
-              className="px-slider"
-            />
-          </div>
-          <div className="font-mono-tech mt-1 flex justify-between text-[11px] tabular-nums text-[#4E5A65]">
-            <span>5</span>
-            <span>100</span>
-          </div>
-        </div>
-
-        {/* Slider 3: Close Rate */}
-        <div>
-          <div className="flex flex-col items-center gap-0.5">
-            <label
-              htmlFor="calc-close-rate"
-              className="text-[13px] text-[#10161C]"
-            >
-              What share of those do you close?
-            </label>
-            <output
-              htmlFor="calc-close-rate"
-              data-testid="calc-close-output"
-              className="font-display text-[20px] font-bold tabular-nums text-[#10161C]"
-            >
-              {inputs.closeRatePercent}%
-            </output>
-          </div>
-          <div
-            className="mt-3 flex h-4 items-center"
-            style={{
-              backgroundImage: `linear-gradient(to right, #FF6A1F 0%, #FF6A1F ${closePct}%, rgba(16,22,28,0.18) ${closePct}%, rgba(16,22,28,0.18) 100%)`,
-              backgroundSize: '100% 2px',
-              backgroundRepeat: 'no-repeat',
-              backgroundPosition: 'center',
-            }}
-          >
-            <input
-              id="calc-close-rate"
-              type="range"
-              min={CALCULATOR_BOUNDS.closeRatePercent.min}
-              max={CALCULATOR_BOUNDS.closeRatePercent.max}
-              step={CALCULATOR_BOUNDS.closeRatePercent.step}
-              value={inputs.closeRatePercent}
-              onChange={(e) =>
-                onChange({ ...inputs, closeRatePercent: Number(e.target.value) })
-              }
-              className="px-slider"
-            />
-          </div>
-          <div className="font-mono-tech mt-1 flex justify-between text-[11px] tabular-nums text-[#4E5A65]">
-            <span>1%</span>
-            <span>50%</span>
-          </div>
-        </div>
+      <div className="mt-[10px] grid gap-[17px] wide:mt-[25px] wide:gap-[2.15svh] mid:mt-[14px] mid:gap-[12px] short:mt-[13px]">
+        {FIELDS.map(({ key, id, testId, label, min, max, format }) => {
+          const { min: lo, max: hi, step } = CALCULATOR_BOUNDS[key];
+          return (
+            <div key={key} className="grid grid-cols-[1fr_auto_1fr] items-baseline">
+              <label htmlFor={id} className="col-span-3 text-[14px] leading-[normal] text-[#46525C] wide:text-[13px] short:text-[12px]">
+                {label}
+              </label>
+              <span aria-hidden="true" className={`${bound} text-left`}>{min}</span>
+              <output
+                htmlFor={id}
+                data-testid={testId}
+                className="font-display col-start-2 row-start-2 mt-[2px] text-[17px] font-bold leading-[normal] tracking-[-0.02em] tabular-nums wide:mt-[5px] wide:text-[clamp(20px,2.2vw,28px)] mid:mt-[3px] mid:text-[22px] short:mt-[4px] short:text-[min(1.8vw,20px)]"
+              >
+                {format(inputs[key])}
+              </output>
+              <span aria-hidden="true" className={`${bound} col-start-3 text-right`}>{max}</span>
+              <input
+                id={id}
+                type="range"
+                min={lo}
+                max={hi}
+                step={step}
+                value={inputs[key]}
+                onChange={(e) => onChange({ ...inputs, [key]: Number(e.target.value) })}
+                className="px-slider col-span-3 row-start-3 mt-[6px] wide:mt-[10px] mid:mb-[4.6px] mid:mt-[9.4px]"
+                style={{ '--p': (inputs[key] - lo) / (hi - lo) } as CSSProperties}
+              />
+            </div>
+          );
+        })}
       </div>
 
-      <div className="mt-6 border-t border-[rgba(16,22,28,0.14)] pt-5">
-        <p className="font-display flex items-baseline justify-center gap-1.5 text-[40px] font-bold leading-none tracking-[-0.03em] tabular-nums text-[#10161C] md:text-[48px]">
-          <span data-testid="calc-annual-output">{formatZar(result.annualRevenue)}</span>
-          <span className="font-sans text-base font-normal text-[#4E5A65]">/year</span>
+      <div className="mt-[16px] border-t border-[rgba(16,22,28,0.14)] pt-[10px] wide:mt-[2.6svh] wide:pt-[2.6svh] mid:mt-[25.8px] mid:pt-[21px] short:mt-[15px] short:pt-[15px]">
+        <p className="font-display text-[30px] font-bold leading-none tracking-[-0.03em] tabular-nums wide:text-[min(5.4vw,64px)] mid:text-[48px] short:text-[min(3.6vw,42px)]">
+          <span data-testid="calc-annual-output">{formatZar(result.annualRevenue)}</span>{' '}
+          <span className="text-[13px] font-normal tracking-normal text-[#46525C] [font-family:var(--font-sans-stack)] wide:text-[clamp(14px,1.32vw,19px)] short:text-[14px]">/year</span>
         </p>
-        <p className="mt-1.5 text-sm text-[#3A454F]">
+        <p className="mt-[5px] text-[14px] leading-[normal] text-[#46525C] wide:mt-[9px] wide:text-[13px] mid:mt-[6px] short:text-[12px]">
           in revenue at the numbers you entered
         </p>
         <p
           data-testid="calc-monthly-output"
-          className="font-mono-tech mt-1.5 text-[12px] tracking-[0.1em] tabular-nums text-[#FF6A1F]"
+          className="font-mono-tech mt-[4px] text-[13px] leading-[normal] tracking-[0.06em] tabular-nums text-[rgba(16,22,28,0.55)] wide:mt-[8px] wide:text-[11px] wide:tracking-[0.1em] short:text-[10px]"
         >
-          {formatZar(result.monthlyRevenue)}/mo · {formatCustomers(result.monthlyNewCustomers)} new customers/mo
+          <span className="text-[#FF6A1F]">{formatZar(result.monthlyRevenue)}</span>/mo ·{' '}
+          <span className="text-[#FF6A1F]">{formatCustomers(result.monthlyNewCustomers)}</span> new customers/mo
         </p>
       </div>
 
-      <p className="font-mono-tech mt-4 text-[10px] leading-[1.7] text-[#3A454F]">
+      <p className="mt-[8px] text-[13px] leading-[18.85px] text-[rgba(16,22,28,0.48)] wide:mt-[15px] wide:[font-family:var(--font-mono-stack)] wide:text-[9px] wide:leading-[16.65px] wide:tracking-[0.1em] mid:mt-[18px] short:mt-[10px] short:text-[8px] short:leading-[14.4px]">
         This is arithmetic on the three numbers you set above (customer value × leads ×
-        close rate), not a projection of what we would deliver. If you don’t know your close rate yet, that’s
-        the first thing worth measuring. See{' '}
-        <a href="#blog" className="underline">how to count your enquiries</a> for realistic starting
-        inputs.
+        close rate), not a projection of what we would deliver. If you don’t know your close
+        rate yet, that’s the first thing worth measuring. See{' '}
+        <a
+          href="https://www.positionxero.com/blog/conversion-tracking-for-lead-generation"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="underline underline-offset-2"
+        >
+          how to count your enquiries
+        </a>{' '}
+        for realistic starting inputs.
       </p>
 
-      <div className="mt-4">
-        <a
-          href="#final-cta"
-          className="font-mono-tech inline-flex items-center gap-2 border-b border-[#FF6A1F] pb-0.5 text-[12px] tracking-[0.1em] text-[#FF6A1F] hover:text-[#10161C]"
-        >
-          Talk through your numbers →
-        </a>
-      </div>
+      <a
+        href="https://www.positionxero.com/contact"
+        className="font-mono-tech mt-[10px] inline-block border-b border-[#FF6A1F] pb-[3px] text-[14px] leading-[normal] tracking-[0.08em] text-[#FF6A1F] hover:text-[#10161C] wide:mt-[18px] wide:text-[11px] wide:tracking-[0.14em] short:mt-[12px]"
+      >
+        Talk through your numbers →
+      </a>
     </div>
   );
 }

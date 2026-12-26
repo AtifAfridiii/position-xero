@@ -4,21 +4,24 @@ import './globals.css';
 
 const archivo = Archivo({
   subsets: ['latin'],
-  weight: ['500', '600', '700'],
+  weight: ['400', '600', '700'],
   variable: '--font-archivo',
   display: 'swap',
 });
 
+// No 400 on purpose: like the reference, body copy resolves to Medium.
 const inter = Inter({
   subsets: ['latin'],
-  weight: ['300', '400', '500', '600'],
+  weight: ['500', '600'],
+  style: 'normal',
   variable: '--font-inter',
   display: 'swap',
 });
 
 const ibmPlexMono = IBM_Plex_Mono({
   subsets: ['latin'],
-  weight: ['300', '400', '500'],
+  weight: ['300', '400'],
+  adjustFontFallback: false,
   variable: '--font-ibm-plex-mono',
   display: 'swap',
 });

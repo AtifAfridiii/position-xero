@@ -1,372 +1,454 @@
 import * as THREE from 'three';
-import {
-  LIGHT_END,
-  LIGHT_START,
-  WORKS_END,
-  WORKS_START,
-  clamp01,
-} from '@/lib/sceneProgress';
+import { clamp01, LIGHT, projectIndex, SERVICES, WORKS } from '@/lib/sceneProgress';
+import { BACKDROP, BURST, FULLSCREEN_VERT, GLASS, GLASS_VERT, GRID, LED, LED_CONTENT, LED_WALL, LIGHT_GROUND, OPENING, PANEL, SCREEN, TITLE, WORLD_VERT } from '../glsl';
+import { lampsTexture, lettersTexture, servicesTexture, TITLE_ART, titleTexture, wordsTexture } from '../textures';
 
 /**
- * Reference scene (positionxero.com/experience), rebuilt from scratch:
- *  - camera inside a large open cylinder lined with a fine grid + "+" markers
- *  - curved blue screen panels and dark ring mullions on the cylinder wall
- *  - an extruded, bevelled "X" mark with notched sides, its face acting as a
- *    screen that shows each project while it turns with scroll
- *  - a glowing "XERO" title in front of the mark on load
- *  - floating "WORKS" lettering on the wall during the work intro
- *  - a dark → light → dark grid phase for Position Zero / Calculator / Method
+ * The experience, rebuilt from measurements of the rendered reference (docs/final-3d-fidelity.md).
+ * Units: 1 = wall radius at 1440x900. The X hangs at the origin, the camera looks down -z.
+ *  - a half cylinder of LED screens behind a hairline grid
+ *  - a glass X that shows the wall through itself
+ *  - the XERO title behind the glass, the project screens on a helix in front of it
+ *  - a flat, paper-white act that wipes in along a diagonal, with the scroll
+ *  - after a flash, services panels sliding along a bent track; the last one, Cognexa, fills the screen
  */
+const { damp, degToRad: rad, lerp } = THREE.MathUtils;
 
-const DARK_BG = new THREE.Color(0x05070a);
-const LIGHT_BG = new THREE.Color(0xeaf5fa);
-const DARK_GRID = new THREE.Color(0x8fa6c4);
-const LIGHT_GRID = new THREE.Color(0x9fb3c2);
+/** Reference fit per window shape: wall radius, and half the visible height at the X. */
+const FIT = {
+  aspect: [0.462, 0.75, 1.6, 1.7786],
+  wall: [1.1, 0.827, 1, 1.106],
+  kv: [0.992, 0.7456, 0.555, 0.538],
+  stage: [1.1497, 0.8604, 0.648, 0.64],
+};
+/** One over the camera distance: near for the key visual, almost flat for the wipe. */
+const INV = { kv: 1 / 1.42, stage: 1 / 1.565, flat: 1 / 50, services: 1 / 1.35 };
+const FLAT_HALF = 0.6017;
 
-const TUNNEL_RADIUS = 16;
-const MARK_SCALE = 2.3;
-
-export interface XeroSceneRig {
-  group: THREE.Group;
-  /** p = runway progress 0..1, t = elapsed seconds, intro = 0..1 load intro (time-based) */
-  update: (p: number, t: number, intro: number) => void;
-  /** Fit the title to narrow (portrait) viewports. */
-  setAspect: (aspect: number) => void;
-  /** Background colour for the renderer, updated by update(). */
-  background: THREE.Color;
-  dispose: () => void;
-}
-
-/** next/font hashes the family name; read it from the CSS variable it sets. */
-const displayFont = () =>
-  (getComputedStyle(document.documentElement).getPropertyValue('--font-archivo').trim() || 'Archivo') +
-  ', "Helvetica Neue", Arial, sans-serif';
-
-function canvasTexture(w: number, h: number, draw: (ctx: CanvasRenderingContext2D) => void) {
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d');
-  if (ctx) draw(ctx);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-/** One tile of the wall grid: hairlines every 32px, brighter "+" markers per tile. */
-function gridTile() {
-  const tex = canvasTexture(256, 256, (ctx) => {
-    ctx.strokeStyle = 'rgba(255,255,255,0.18)';
-    ctx.lineWidth = 1;
-    for (let i = 0; i <= 256; i += 32) {
-      ctx.beginPath(); ctx.moveTo(i + 0.5, 0); ctx.lineTo(i + 0.5, 256); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(0, i + 0.5); ctx.lineTo(256, i + 0.5); ctx.stroke();
-    }
-    ctx.strokeStyle = 'rgba(255,255,255,0.75)';
-    ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(128, 120); ctx.lineTo(128, 136); ctx.moveTo(120, 128); ctx.lineTo(136, 128); ctx.stroke();
-  });
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.colorSpace = THREE.NoColorSpace;
-  return tex;
-}
-
-/** The X mark outline: a square with a V notch cut into the middle of each side. */
-function markShape() {
-  const n = 0.31; // half-width of each notch along the edge
-  const d = 0.68; // how far the notch tip reaches towards the centre (1 = edge)
-  const pts: Array<[number, number]> = [
-    [-1, 1], [-n, 1], [0, d], [n, 1],
-    [1, 1], [1, n], [d, 0], [1, -n],
-    [1, -1], [n, -1], [0, -d], [-n, -1],
-    [-1, -1], [-1, -n], [-d, 0], [-1, n],
-  ];
-  const shape = new THREE.Shape();
-  pts.forEach(([x, y], i) => (i ? shape.lineTo(x, y) : shape.moveTo(x, y)));
-  shape.closePath();
-  return shape;
-}
-
-/** Hero face: deep blue screen with the same grid language as the wall. */
-function heroFaceTexture() {
-  return canvasTexture(512, 512, (ctx) => {
-    ctx.fillStyle = '#0a14b8';
-    ctx.fillRect(0, 0, 512, 512);
-    const g = ctx.createRadialGradient(256, 256, 40, 256, 256, 360);
-    g.addColorStop(0, 'rgba(70,90,255,0.55)');
-    g.addColorStop(1, 'rgba(0,0,40,0.6)');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 512, 512);
-    ctx.strokeStyle = 'rgba(160,180,255,0.35)';
-    for (let i = 0; i <= 512; i += 24) {
-      ctx.beginPath(); ctx.moveTo(i + 0.5, 0); ctx.lineTo(i + 0.5, 512); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(0, i + 0.5); ctx.lineTo(512, i + 0.5); ctx.stroke();
-    }
-    ctx.fillStyle = 'rgba(0,0,10,0.85)';
-    for (const y of [150, 360]) ctx.fillRect(0, y, 512, 10);
-    for (const x of [170, 340]) ctx.fillRect(x, 0, 8, 512);
-  });
-}
-
-/** Large glowing "XERO" title, drawn with the page's display face. */
-function titleTexture() {
-  return canvasTexture(2048, 512, (ctx) => {
-    ctx.font = `700 440px ${displayFont()}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.shadowColor = 'rgba(140,170,255,0.95)';
-    ctx.shadowBlur = 40;
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText('XERO', 1024, 270);
-    ctx.shadowBlur = 0;
-    ctx.fillText('XERO', 1024, 270);
-  });
-}
-
-function wordTexture(word: string) {
-  // Size the canvas to the word so long words (SERVICES) are not clipped.
-  const font = `700 220px ${displayFont()}`;
-  const probe = document.createElement('canvas').getContext('2d');
-  if (probe) probe.font = font;
-  const w = Math.ceil((probe?.measureText(word).width ?? 1000) + 32);
-  return canvasTexture(w, 256, (ctx) => {
-    ctx.font = font;
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText(word, 16, 135);
-  });
-}
-
-const smooth = (a: number, b: number, x: number) => {
-  const t = clamp01((x - a) / (b - a));
-  return t * t * (3 - 2 * t);
+const X = { w: 0.806, h: 0.703, depth: 0.18, bevel: 0.0108, y: -0.0243 };
+const SCREEN_SIZE = { w: 0.5013, h: 0.282, bow: 0.0146 };
+/** How far the pointer carries the camera round the X, in radians, and how much of that the screens and the title follow. */
+const LOOK = { orbit: 0.05, ring: [0.031, 0.0423], ringShift: [0.0214, 0.0105], title: [0.0386, 0.0365] };
+const RING = { r: 0.9165, grow: 0.0165, step: rad(41.2), yaw: rad(32), rise: 0.08, x: -0.012, y: 0.0042, drift: 0.385, wait: 0.57 };
+/** Services panels, 16:9, in panel heights: they bend along a fixed track seen from above (x, and depth from the camera). */
+const PANEL_H = 0.45, PANEL_COLS = 32;
+const SLOT = { first: -0.127, w: 1.613, step: 3.379 };
+const TRACK = {
+  t: [-2.94, -0.94, -0.868, -0.792, -0.715, -0.633, -0.548, -0.458, -0.363, -0.258, -0.147, -0.025, 0.11, 0.259, 0.425, 0.609, 0.813, 1.035, 1.27, 1.498, 1.716, 1.94, 2.153, 2.328, 2.458, 4.458],
+  x: [-2.981, -1.061, -0.991, -0.919, -0.845, -0.767, -0.686, -0.601, -0.511, -0.413, -0.308, -0.194, -0.068, 0.072, 0.227, 0.4, 0.592, 0.802, 1.026, 1.247, 1.461, 1.681, 1.892, 2.07, 2.162, 4.12],
+  depth: [0.669, 1.509, 1.543, 1.582, 1.625, 1.673, 1.727, 1.787, 1.856, 1.932, 2.014, 2.111, 2.221, 2.343, 2.475, 2.618, 2.766, 2.916, 3.05, 3.137, 3.187, 3.235, 3.258, 3.225, 3.139, 1.819],
 };
 
-export function buildXeroScene(projectTextures: THREE.Texture[], lite: boolean): XeroSceneRig {
-  const group = new THREE.Group();
-  const disposables: Array<{ dispose: () => void }> = [];
-  const track = <T extends { dispose: () => void }>(x: T) => (disposables.push(x), x);
+function table(xs: number[], ys: number[], x: number) {
+  if (x <= xs[0]) return ys[0];
+  for (let i = 1; i < xs.length; i++) if (x <= xs[i]) return lerp(ys[i - 1], ys[i], (x - xs[i - 1]) / (xs[i] - xs[i - 1]));
+  return ys[ys.length - 1];
+}
+const ease = (t: number) => { const x = clamp01(t); return x * x * (3 - 2 * x); };
 
-  // ── Grid cylinder (viewed from inside) ────────────────────────────────
-  const tile = track(gridTile());
-  tile.repeat.set(36, 12);
-  const wallMat = track(new THREE.MeshBasicMaterial({
-    map: tile, color: DARK_GRID.clone(), transparent: true, opacity: 0.55,
-    side: THREE.BackSide, depthWrite: false, fog: true,
-  }));
-  const wall = new THREE.Mesh(track(new THREE.CylinderGeometry(TUNNEL_RADIUS, TUNNEL_RADIUS, 40, lite ? 48 : 96, 1, true)), wallMat);
-  group.add(wall);
+/** The X outline: a block with a notch in the middle of each side. */
+function markShape() {
+  const w = X.w / 2, h = X.h / 2;
+  const top = { half: 0.302 * w, tip: 0.707 * h }, side = { half: 0.272 * h, tip: 0.696 * w };
+  return new THREE.Shape([
+    // The top left corner is worn: slightly in and down, as on the reference.
+    [-w + 0.005, h - 0.0065], [-top.half, h], [0, top.tip], [top.half, h], [w, h], [w, side.half], [side.tip, 0], [w, -side.half],
+    [w, -h], [top.half, -h], [0, -top.tip], [-top.half, -h], [-w, -h], [-w, -side.half], [-side.tip, 0], [-w, side.half],
+  ].map(([x, y]) => new THREE.Vector2(x, y)));
+}
 
-  // Dark ring mullions top and bottom of the screen band
-  const ringMat = track(new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.9 }));
-  const ringGeo = track(new THREE.TorusGeometry(TUNNEL_RADIUS - 0.4, 0.09, 6, lite ? 64 : 128));
-  for (const y of [-4.6, 4.6]) {
-    const ring = new THREE.Mesh(ringGeo, ringMat);
-    ring.rotation.x = Math.PI / 2;
-    ring.position.y = y;
-    group.add(ring);
-  }
+type Board = THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
 
-  // Curved blue screen panels on the wall (the reference's back "display" band)
-  const panelMat = track(new THREE.MeshBasicMaterial({ color: 0x1830c8, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false }));
-  const panelCount = 14;
-  const panelArc = (Math.PI * 2) / panelCount;
-  const panelGeo = track(new THREE.CylinderGeometry(TUNNEL_RADIUS - 0.6, TUNNEL_RADIUS - 0.6, 8.8, 12, 1, true, 0, panelArc * 0.92));
-  for (let i = 0; i < panelCount; i++) {
-    const panel = new THREE.Mesh(panelGeo, panelMat);
-    panel.rotation.y = i * panelArc;
-    group.add(panel);
-  }
+export class XeroScene {
+  private readonly trash: { dispose(): void }[] = [];
+  private readonly world = new THREE.Scene();
+  private readonly content = new THREE.Scene();
+  private readonly camera = new THREE.PerspectiveCamera(45, 1.6, 0.05, 6);
+  private readonly flatCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  /** What the wall plays, and the scene as seen through a lens (the glass X, the burst). */
+  private readonly led: THREE.WebGLRenderTarget;
+  private readonly behind: THREE.WebGLRenderTarget;
+  /** The whole picture, bent by the wave of the opening. */
+  private readonly picture: THREE.WebGLRenderTarget;
+  private readonly bent = new THREE.Scene();
+  private readonly wave: THREE.ShaderMaterial;
+  private opening = false;
 
-  // ── The X mark ─────────────────────────────────────────────────────────
-  const markGeo = track(new THREE.ExtrudeGeometry(markShape(), {
-    depth: 0.42, bevelEnabled: true, bevelThickness: 0.06, bevelSize: 0.05, bevelSegments: lite ? 1 : 3, curveSegments: 1,
-  }));
-  markGeo.center();
-  // Cap UVs come out in shape space (-1..1); remap to 0..1 for the screen texture.
-  const uv = markGeo.getAttribute('uv') as THREE.BufferAttribute;
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) + 1) / 2, (uv.getY(i) + 1) / 2);
+  private readonly wall = new THREE.Group();
+  private readonly mark = new THREE.Group();
+  private readonly ring = new THREE.Group();
+  private readonly title: Board;
+  private readonly ground: Board;
+  private readonly screens: Board[];
+  private readonly panels: Board[];
+  private readonly leds: Board;
+  private readonly backdrop: Board;
+  private readonly burst: Board;
+  private readonly contentMat: THREE.ShaderMaterial;
+  private readonly lamps: THREE.Texture[];
+  private readonly wallMat: THREE.ShaderMaterial;
+  private readonly gridMat: THREE.ShaderMaterial;
+  private readonly glassMat: THREE.ShaderMaterial;
 
-  const heroFace: THREE.Texture = track(heroFaceTexture());
-  const faceMat = track(new THREE.MeshStandardMaterial({
-    map: heroFace, emissiveMap: heroFace, emissive: 0xffffff, emissiveIntensity: 0.85,
-    roughness: 0.35, metalness: 0.1, transparent: true,
-  }));
-  const edgeMat = track(lite
-    ? new THREE.MeshStandardMaterial({ color: 0x1b2230, roughness: 0.25, metalness: 0.8, transparent: true })
-    : new THREE.MeshPhysicalMaterial({
-      color: 0x1b2230, roughness: 0.18, metalness: 0.6, iridescence: 1, iridescenceIOR: 1.6,
-      iridescenceThicknessRange: [200, 800], clearcoat: 1, transparent: true,
-    }));
-  const mark = new THREE.Mesh(markGeo, [faceMat, edgeMat]);
-  const markPivot = new THREE.Group();
-  markPivot.add(mark);
-  markPivot.scale.setScalar(MARK_SCALE);
-  group.add(markPivot);
+  private aspect = 1.6;
+  private px = 1;
+  private act: 'kv' | 'stage' | 'flat' | 'services' = 'kv';
+  private time = 0;
+  private epoch = 0;
+  private epochAt = 0;
+  /** The scroll clock as the services act sees it: a fifth of a second behind. */
+  private late = 0;
+  private slide = 0;
+  private arrived = 0;
+  /** True once the Cognexa page has gone dark: nothing left to draw. */
+  black = false;
+  private half = 0.555;
+  private inv = INV.kv;
+  private yaw = 0;
+  private spin = 0;
+  private slot = 0;
+  private shown = 0;
+  private words = 0;
+  private works = 0;
+  /** Where the mouse is, -1 to 1 from the middle of the window, and the eased version the camera follows. */
+  readonly pointer = new THREE.Vector2();
+  private readonly look = new THREE.Vector2();
 
-  // ── XERO title ─────────────────────────────────────────────────────────
-  const titleMat = track(new THREE.MeshBasicMaterial({
-    map: track(titleTexture()), transparent: true, depthWrite: false, toneMapped: false,
-  }));
-  // Intro (ref 1d): a white mass grows from the centre with a radial swirl and resolves into the letters.
-  const reveal = { value: 1 };
-  titleMat.onBeforeCompile = (shader) => {
-    shader.uniforms.uReveal = reveal;
-    shader.fragmentShader = 'uniform float uReveal;\n' + shader.fragmentShader.replace(
-      '#include <map_fragment>',
-      `vec2 c = (vMapUv - 0.5) * vec2(4.0, 1.0);
-      float r = length(c);
-      float ang = (1.0 - uReveal) * 7.0 * max(0.0, 1.2 - r);
-      c = mat2(cos(ang), -sin(ang), sin(ang), cos(ang)) * c;
-      vec2 uv2 = c / vec2(4.0, 1.0) + 0.5;
-      vec4 sampledDiffuseColor = texture2D(map, uv2);
-      float blob = (1.0 - smoothstep(0.0, 0.9, uReveal)) * (1.0 - smoothstep(uReveal * 2.4, uReveal * 2.4 + 0.15, r));
-      sampledDiffuseColor = max(sampledDiffuseColor, vec4(blob));
-      sampledDiffuseColor.a *= 1.0 - smoothstep(uReveal * 2.4, uReveal * 2.4 + 0.15, r);
-      diffuseColor *= sampledDiffuseColor;`,
+  constructor(
+    private readonly projects: THREE.Texture[],
+    services: THREE.Texture[],
+    private readonly lite: boolean,
+  ) {
+    const mat = (vertexShader: string, fragmentShader: string, uniforms: Record<string, unknown>, extra: THREE.ShaderMaterialParameters = {}) =>
+      this.keep(new THREE.ShaderMaterial({
+        vertexShader, fragmentShader,
+        uniforms: Object.fromEntries(Object.entries(uniforms).map(([k, value]) => [k, { value }])),
+        ...extra,
+      }));
+    const target = (w: number, h: number) => this.keep(new THREE.WebGLRenderTarget(w, h, { depthBuffer: false }));
+    const board = (geo: THREE.BufferGeometry, m: THREE.ShaderMaterial, order: number): Board => {
+      const mesh = new THREE.Mesh(geo, m);
+      mesh.renderOrder = order;
+      return mesh;
+    };
+    this.led = target(LED.cols, LED.rows);
+    this.behind = target(2, 2);
+    this.picture = this.keep(new THREE.WebGLRenderTarget(2, 2));
+    const blend = { transparent: true, depthWrite: false };
+    const full = this.keep(new THREE.PlaneGeometry(2, 2));
+
+    // What the LEDs show
+    this.contentMat = mat(FULLSCREEN_VERT, LED_CONTENT, {
+      uEpoch: 0, uPhase: 1, uWords: 0, uWorks: 0, uSwap: 1,
+      tLetters: this.keep(lettersTexture()), tWords: this.keep(wordsTexture()), tBefore: projects[0], tProject: projects[0],
+    }, { depthTest: false, depthWrite: false });
+    const programme = board(full, this.contentMat, 0);
+    programme.frustumCulled = false;
+    this.content.add(programme);
+    this.wave = mat(FULLSCREEN_VERT, OPENING, { tScene: this.picture.texture, uWave: new THREE.Vector4(), uAspect: 1 }, { depthTest: false, depthWrite: false });
+    const drop = board(full, this.wave, 0);
+    drop.frustumCulled = false;
+    this.bent.add(drop);
+
+    // Wall: LEDs just behind the grid. Built at radius 1; the group is scaled to the window.
+    const cylinder = (r: number) =>
+      this.keep(new THREE.CylinderGeometry(r, r, 3.2, 128, 1, true, rad(180 - 91.43), rad(182.86)));
+    this.wallMat = mat(WORLD_VERT, LED_WALL, { tLed: this.led.texture, uDots: 1 }, { side: THREE.BackSide, depthWrite: false });
+    this.gridMat = mat(WORLD_VERT, GRID, {
+      uTime: 0, uLine: 0, uMark: 0, uArm: 5, uCut: 91.5, uPx: 1, uCell: new THREE.Vector4(), uStep: new THREE.Vector4(),
+    }, { side: THREE.BackSide, ...blend });
+    const near = cylinder(1), grid = board(near, this.gridMat, 1);
+    this.leds = board(cylinder(1.03), this.wallMat, 0);
+    this.lamps = services.map((_, i) => this.keep(lampsTexture(i, LED.halfH)));
+    this.backdrop = board(near, mat(WORLD_VERT, BACKDROP, {
+      tLamps: this.lamps[0], tWord: this.keep(servicesTexture()), uGrow: 0, uWord: 0, uSlide: 0, uTaper: 0,
+    }, { side: THREE.BackSide, depthWrite: false }), 0);
+    this.wall.add(this.leds, this.backdrop, grid);
+
+    this.title = board(
+      this.keep(new THREE.PlaneGeometry(1, 1)),
+      mat(WORLD_VERT, TITLE, {
+        tMap: this.keep(titleTexture()), uOpacity: 0, uAspect: 1, uRect: new THREE.Vector4(),
+      }, blend), 2,
     );
-  };
-  const title = new THREE.Mesh(track(new THREE.PlaneGeometry(9.6, 2.4)), titleMat);
-  title.position.z = 1.4;
-  group.add(title);
 
-  // ── Floating "WORKS" lettering on the wall ─────────────────────────────
-  const wordMat = track(new THREE.MeshBasicMaterial({
-    map: track(wordTexture('WORKS')), transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide,
-  }));
-  const worksCanvas = (wordMat.map as THREE.Texture).image as HTMLCanvasElement;
-  const wordGeo = track(new THREE.PlaneGeometry(1.5 * (worksCanvas.width / 256), 1.5));
-  const words: THREE.Mesh[] = [];
-  const wordCount = lite ? 8 : 16;
-  for (let i = 0; i < wordCount; i++) {
-    const w = new THREE.Mesh(wordGeo, wordMat);
-    const a = (i / wordCount) * Math.PI * 2;
-    const r = TUNNEL_RADIUS - 2 - (i % 3) * 1.6;
-    w.position.set(Math.sin(a) * r, ((i * 7) % 9) - 4, Math.cos(a) * r);
-    w.lookAt(0, w.position.y, 0);
-    w.scale.setScalar(0.7 + (i % 4) * 0.25);
-    words.push(w);
-    group.add(w);
+    // Glass X
+    const geo = this.keep(new THREE.ExtrudeGeometry(markShape(), {
+      depth: X.depth - X.bevel * 2, bevelEnabled: true, bevelThickness: X.bevel, bevelSize: X.bevel, bevelOffset: -X.bevel, bevelSegments: 2, curveSegments: 1,
+    }));
+    geo.center();
+    this.glassMat = mat(GLASS_VERT, GLASS, { tBg: this.behind.texture, uRes: new THREE.Vector2(1, 1), uCam: this.camera.position, uRow: 3, uClear: 0, uFrost: 0.5 }, {
+      defines: { SAMPLES: lite ? 4 : 10 },
+    });
+    this.mark.add(board(geo, this.glassMat, 3));
+    this.mark.position.y = X.y;
+
+    // Project screens: 16:9, bowed slightly away at the sides
+    const sheet = this.keep(new THREE.PlaneGeometry(SCREEN_SIZE.w, SCREEN_SIZE.h, 24, 1));
+    const pos = sheet.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) pos.setZ(i, -SCREEN_SIZE.bow * (pos.getX(i) / (SCREEN_SIZE.w / 2)) ** 2);
+    this.screens = projects.map((tMap) =>
+      board(sheet, mat(WORLD_VERT, SCREEN, { tMap, uOpacity: 0, uTurn: 0, uAspect: SCREEN_SIZE.w / SCREEN_SIZE.h }, blend), 5));
+
+    // Services panels: update() bends them, so each has its own sheet.
+    this.panels = services.map((tMap) => {
+      const m = board(this.keep(new THREE.PlaneGeometry(1, 1, PANEL_COLS, 1)), mat(WORLD_VERT, PANEL, { tMap, uOpacity: 1, uFlat: 0, uFade: 1 }, blend), 5);
+      m.frustumCulled = false;
+      return m;
+    });
+
+    this.ground = board(full, mat(FULLSCREEN_VERT, LIGHT_GROUND, {
+      uRes: new THREE.Vector2(1, 1), uPx: 1, uEdge: 1.1, uDrift: 0, uTime: 0, uZoom: 1, uWhite: 0, uSmear: 0,
+    }, { ...blend, depthTest: false }), 9);
+    this.ground.frustumCulled = false;
+
+    // The lens folds the view over its own edges.
+    this.behind.texture.wrapS = this.behind.texture.wrapT = THREE.MirroredRepeatWrapping;
+    this.burst = board(full, mat(FULLSCREEN_VERT, BURST, {
+      tBg: this.behind.texture, uRes: this.glassMat.uniforms.uRes.value, uFold: 0, uGain: 0, uHaze: 0, uTint: 0,
+    }, { ...blend, depthTest: false, blending: THREE.AdditiveBlending }), 9);
+    this.burst.frustumCulled = false;
+
+    this.world.background = new THREE.Color(0x000000);
+    this.ring.add(...this.screens);
+    this.world.add(this.wall, this.title, this.mark, this.ring, ...this.panels, this.ground, this.burst);
+    // Layer 1 is what can be seen through a lens.
+    for (const m of [this.leds, this.backdrop, grid, this.title, ...this.panels]) m.layers.enable(1);
   }
 
-  // Intro outline (ref 1b/1c): the mark drawn as a hairline, then flung outward.
-  const outlineGeo = track(new THREE.BufferGeometry().setFromPoints(markShape().getPoints().map((v) => new THREE.Vector3(v.x, v.y, 0))));
-  const outlineMat = track(new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0 }));
-  const outline = new THREE.LineLoop(outlineGeo, outlineMat);
-  outline.position.z = 2;
-  group.add(outline);
+  private keep<T extends { dispose(): void }>(x: T): T {
+    this.trash.push(x);
+    return x;
+  }
 
-  // Project screens (ref 3b): a floating 16:9 panel right of centre, entering from the right.
-  const screenMat = track(new THREE.MeshBasicMaterial({ map: projectTextures[0] ?? null, transparent: true, opacity: 0, toneMapped: false }));
-  const screen = new THREE.Mesh(track(new THREE.PlaneGeometry(4.8, 2.7)), screenMat);
-  screen.rotation.y = -0.22;
-  group.add(screen);
+  resize(w: number, h: number, ratio: number) {
+    this.aspect = this.camera.aspect = w / h;
+    this.px = ratio;
+    this.wall.scale.setScalar(this.aspect > 1.7786 ? 0.622 * this.aspect : table(FIT.aspect, FIT.wall, this.aspect));
+    const W = Math.floor(w * ratio), H = Math.floor(h * ratio), k = this.lite ? 0.25 : 0.5;
+    this.behind.setSize(Math.max(2, Math.round(W * k)), Math.max(2, Math.round(H * k)));
+    this.picture.setSize(W, H);
+    this.wave.uniforms.uAspect.value = this.aspect;
+    this.glassMat.uniforms.uRes.value.set(W, H);
+    this.ground.material.uniforms.uRes.value.set(W, H);
+    this.ground.material.uniforms.uPx.value = ratio;
+  }
 
-  // Services (ref 6c): huge grey SERVICES letterforms on the far wall.
-  const bigWordMat = track(new THREE.MeshBasicMaterial({ map: track(wordTexture('SERVICES')), transparent: true, opacity: 0, depthWrite: false, color: 0x8a96a3 }));
-  const bigTex = bigWordMat.map as THREE.Texture;
-  const bigAspect = (bigTex.image as HTMLCanvasElement).width / 256;
-  const bigWordGeo = track(new THREE.PlaneGeometry(10 * bigAspect, 10));
-  const bigWords = [-5, 5].map((y, i) => {
-    const m = new THREE.Mesh(bigWordGeo, bigWordMat);
-    m.position.set(i ? -8 : 4, y, -13);
-    group.add(m);
-    return m;
-  });
+  /** v = scroll clock, dt = seconds (0 = jump straight to rest), intro = seconds since start, still = reduced motion. */
+  update(v: number, dt: number, intro: number, still: boolean) {
+    const s = this.late = still || dt === 0 ? v : damp(this.late, v, 4.5, dt);
+    const act = s >= LIGHT.off - 0.05 ? 'services' : s >= LIGHT.on ? 'flat' : v >= 0 ? 'stage' : 'kv';
+    // The change into and out of the services act is a hard cut.
+    const cut = still || dt === 0 || (act === 'services') !== (this.act === 'services');
+    this.act = act;
+    if (!still) this.time += dt;
+    const t = this.time;
+    const go = (from: number, to: number, speed: number) => (cut ? to : damp(from, to, speed, dt));
+    const step = (x: number, on: boolean, secs: number) => (cut ? Number(on) : clamp01(x + (on ? dt : -dt) / secs));
 
-  // Dark → white (ref 5a): full-screen diagonal wipe from the bottom-left, drawn in clip space.
-  const wipe = { value: 0 };
-  const wipeMat = track(new THREE.ShaderMaterial({
-    uniforms: { uWipe: wipe, uColor: { value: LIGHT_BG } },
-    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-    fragmentShader: `uniform float uWipe; uniform vec3 uColor; varying vec2 vUv;
-      void main(){ float edge = uWipe * 1.45 - 0.05 - 0.3 * vUv.x; if (vUv.y > edge) discard; gl_FragColor = vec4(uColor, 1.0); }`,
-    depthTest: false, depthWrite: false, transparent: true,
-  }));
-  const wipeQuad = new THREE.Mesh(track(new THREE.PlaneGeometry(2, 2)), wipeMat);
-  wipeQuad.frustumCulled = false;
-  wipeQuad.renderOrder = 999;
-  group.add(wipeQuad);
+    // Camera. On the way to the light act it backs off with the scroll while the lens narrows, until the view is flat.
+    const deep = act === 'services', stageHalf = table(FIT.aspect, FIT.stage, this.aspect);
+    this.half = go(this.half, act === 'kv' ? table(FIT.aspect, FIT.kv, this.aspect) : deep ? stageHalf * 0.955 : stageHalf, 5);
+    this.inv = go(this.inv, act === 'kv' ? INV.kv : deep ? INV.services : INV.stage, 5);
+    const flat = deep ? 0 : clamp01((s - 9.74) / 0.59) ** 1.6;
+    const D = 1 / lerp(this.inv, INV.flat, flat), cam = this.camera;
+    // The opening starts a little closer; its wave is done once the corners of the window have settled.
+    const zoom = still ? 1 : 1 + 0.33 * Math.exp(-((intro / 1.25) ** 2)), ran = 0.015 + 0.7 * intro;
+    const running = !still && ran < 0.5 * Math.hypot(this.aspect, 1) + 0.4;
+    if (this.opening && !running) this.picture.dispose();
+    this.opening = running;
+    this.wave.uniforms.uWave.value.set(ran, lerp(0.12, 0.17, clamp01((intro - 0.33) / 0.12)), 0.15 * (1 - Math.exp(-intro / 0.08)), 1.25 * intro);
+    const tan = lerp(this.half, FLAT_HALF, flat) / D / zoom;
+    // The camera leans round the X after the mouse; not in the services act.
+    if (deep || still) this.look.set(0, 0);
+    else this.look.set(damp(this.look.x, this.pointer.x, 2.4, dt), damp(this.look.y, this.pointer.y, 2.4, dt));
+    const { x: lx, y: ly } = this.look;
+    cam.rotation.set(-LOOK.orbit * ly, LOOK.orbit * lx, 0, 'YXZ');
+    cam.position.set(0, 0, D).applyEuler(cam.rotation);
+    this.ring.rotation.set(-LOOK.ring[1] * ly, LOOK.ring[0] * lx, 0, 'YXZ');
+    this.ring.position.set(LOOK.ringShift[0] * lx, LOOK.ringShift[1] * ly, 0);
+    cam.fov = THREE.MathUtils.radToDeg(2 * Math.atan(tan));
+    cam.near = Math.max(0.05, D - 1.5);
+    cam.far = D + 2.5;
+    cam.updateProjectionMatrix();
 
-  const background = DARK_BG.clone();
-  const works = WORKS_END - WORKS_START;
-  const perProject = works / Math.max(1, projectTextures.length);
-  let shownScreen = -1;
+    // Light act: the edge of the page rises from the bottom left corner to the top right one.
+    const paper = act === 'flat' && s > LIGHT.full;
+    const g = this.ground.material.uniforms;
+    this.ground.visible = act === 'flat';
+    g.uEdge.value = 1 - 1.283 * (s - LIGHT.on);
+    g.uDrift.value = 0.1183 + 0.0205 * (v - 11.3);
+    g.uTime.value = t;
+    g.uZoom.value = 1 + 2.95 * Math.max(0, s - 17.8);
+    g.uWhite.value = ease((s - 18.75) / 0.15);
+    g.uSmear.value = still ? 0 : (s - 18.79) / 0.25;
+    this.wall.visible = !paper;
 
-  const update = (p: number, t: number, intro: number) => {
-    // Light act: diagonal wipe in over the last 0.03 before LIGHT_START, hard cut out at LIGHT_END.
-    const w = smooth(LIGHT_START - 0.03, LIGHT_START, p);
-    wipe.value = w;
-    wipeQuad.visible = w > 0 && w < 1 && p < LIGHT_END;
-    const light = w >= 1 && p < LIGHT_END ? 1 : 0;
-    background.copy(DARK_BG).lerp(LIGHT_BG, light);
-    wallMat.color.copy(DARK_GRID).lerp(LIGHT_GRID, light);
-    wallMat.opacity = 0.55 - light * 0.15;
-    panelMat.opacity = 0.28 * (1 - light) * (1 - smooth(0.36, 0.4, p) * 0.6);
-    ringMat.opacity = 0.9 * (1 - light);
-
-    // Intro timeline (fractions of the 1.6 s intro): outline 0–0.3, fling 0.3–0.45, ink reveal 0.4–1.
-    outline.scale.setScalar(0.55 + smooth(0.3, 0.45, intro) * 5);
-    outlineMat.opacity = smooth(0, 0.15, intro) * (1 - smooth(0.38, 0.5, intro));
-    outline.visible = outlineMat.opacity > 0.001;
-    reveal.value = 1 - Math.pow(1 - smooth(0.4, 1, intro), 3); // ease-out, no overshoot
-
-    // Title glows on load, gone once the hero copy arrives
-    titleMat.opacity = (intro > 0.4 ? 1 : 0) * (1 - smooth(0.004, 0.025, p));
-    title.visible = titleMat.opacity > 0.001;
-
-    // WORKS lettering during the work intro
-    wordMat.opacity = 0.22 * smooth(0.02, 0.06, p) * (1 - smooth(0.11, 0.135, p));
-    for (const w of words) w.visible = wordMat.opacity > 0.001;
-
-    // Mark turns with scroll through hero/WORKS (ref 2a), then idles left of the project panel.
-    const inWorks = smooth(WORKS_START - 0.01, WORKS_START + 0.01, p) * (1 - smooth(WORKS_END, WORKS_END + 0.02, p));
-    markPivot.rotation.y = p < WORKS_START ? p * Math.PI * 3 : WORKS_START * Math.PI * 3 + (p - WORKS_START) * 4;
-    markPivot.position.x = -2.2 * inWorks;
-
-    // Project panel: slides in from the right, holds, fades before the next one (ref 3a/3b).
-    if (p >= WORKS_START && p < WORKS_END && projectTextures.length) {
-      const i = Math.min(projectTextures.length - 1, Math.floor((p - WORKS_START) / perProject));
-      const local = (p - WORKS_START - i * perProject) / perProject;
-      if (i !== shownScreen) {
-        screenMat.map = projectTextures[i];
-        screenMat.needsUpdate = true;
-        shownScreen = i;
-      }
-      const enter = 1 - Math.pow(1 - smooth(0, 0.3, local), 3);
-      screen.position.set(2.4 + 7 * (1 - enter), 0.2, 2);
-      screenMat.opacity = smooth(0, 0.2, local) * (1 - smooth(0.85, 1, local));
-    } else {
-      screenMat.opacity = 0;
+    // LED programme
+    if (t - this.epochAt > 1.8) {
+      this.epochAt = t;
+      this.epoch++;
     }
-    screen.visible = screenMat.opacity > 0.001;
-    markPivot.rotation.x = Math.sin(t * 0.5) * 0.03;
-    markPivot.position.y = Math.sin(t * 0.7) * 0.06;
+    this.words = go(this.words, v >= 0.46 && v < 2.8 ? 1 : 0, 6);
+    this.works = go(this.works, v >= WORKS.in && v < WORKS.out ? 1 : 0, 5);
+    const n = this.screens.length, index = projectIndex(v, n);
+    const c = this.contentMat.uniforms;
+    c.uEpoch.value = this.epoch;
+    c.uPhase.value = still ? 0.3 : clamp01((t - this.epochAt) / 1.8);
+    c.uWords.value = this.words < 0.01 ? 0 : this.words;
+    c.uWorks.value = this.works < 0.01 ? 0 : this.works;
+    this.glassMat.uniforms.uClear.value = go(this.glassMat.uniforms.uClear.value, act === 'kv' ? 0 : 1, 6);
+    if (c.tProject.value !== this.projects[index]) {
+      c.tBefore.value = c.tProject.value;
+      c.tProject.value = this.projects[index];
+      c.uSwap.value = 0;
+    }
+    c.uSwap.value = step(c.uSwap.value, true, 0.6);
+    const grid = this.gridMat.uniforms;
+    grid.uTime.value = t;
+    grid.uLine.value = deep ? 0.14 : 0.095;
+    grid.uMark.value = deep ? 0.42 : 0.36;
+    grid.uArm.value = deep ? 4.5 : 5;
+    grid.uCut.value = deep ? 88.2 : 91.5;
+    if (deep) {
+      grid.uCell.value.set(2.35, 0.05933, 0.5, -(0.0103 + 0.009 * (s - 21.3)) / 0.05933);
+      grid.uStep.value.set(19.35, 0.328, 0, 0.073);
+    } else {
+      grid.uCell.value.set(2.857143, 0.0481, 0, 0);
+      grid.uStep.value.set(20, 0.3367, 0, 0);
+    }
+    this.leds.visible = !deep;
+    this.backdrop.visible = deep;
+    this.glassMat.uniforms.uFrost.value = still ? 0.5 : 0.55 + 0.45 * Math.cos((2 * Math.PI * t) / 13);
+    // LED pitch on screen at the middle of the wall, in device pixels.
+    const R = this.wall.scale.y * 1.03;
+    this.glassMat.uniforms.uRow.value = ((2 * LED.halfH * this.wall.scale.y) / LED.rows) * (this.glassMat.uniforms.uRes.value.y / (2 * tan * (D + R)));
+    this.wall.position.y = deep ? 0 : -0.0034 * Math.max(0, v);
 
-    // Shrink away for the light act, return larger behind the services copy
-    const away = light;
-    const servicesGrow = p >= LIGHT_END ? 1 : 0; // hard cut (ref 6c)
-    const s = MARK_SCALE * (1 - away) * smooth(0.4, 0.7, intro);
-    markPivot.position.z = -5 * servicesGrow;
-    markPivot.scale.setScalar(Math.max(0.0001, s));
-    markPivot.visible = s > 0.01;
-    faceMat.opacity = edgeMat.opacity = 1 - away;
-    faceMat.emissiveIntensity = 0.85 - servicesGrow * 0.75;
-    faceMat.color.setScalar(1 - servicesGrow * 0.8);
-    bigWordMat.opacity = 0.2 * servicesGrow;
-    for (const m of bigWords) m.visible = bigWordMat.opacity > 0.001;
+    // Title, only over the key visual
+    const title = this.title.material.uniforms;
+    title.uOpacity.value = go(title.uOpacity.value, act === 'kv' ? 1 : 0, 16);
+    this.title.visible = title.uOpacity.value > 0.01;
+    const back = 0.35, tall = 2 * (D + back) * tan;
+    this.title.position.set(LOOK.title[0] * lx, LOOK.title[1] * ly, -back);
+    this.title.scale.set(tall * this.aspect, tall, 1);
+    const across = (0.3325 * this.aspect * zoom) / (TITLE_ART.letters / TITLE_ART.w);
+    title.uAspect.value = this.aspect;
+    title.uRect.value.set(0, 0.0734 / (2 * (D + back) * tan), across, (across * TITLE_ART.h) / TITLE_ART.w);
 
-    wall.rotation.y = p * 0.8;
-  };
+    // X: turns by itself from the hero to the last project, otherwise swings round to face the camera.
+    const home = Math.round(this.yaw / (2 * Math.PI)) * 2 * Math.PI;
+    this.spin = damp(this.spin, act === 'stage' ? rad(-30) : (home - this.yaw) * (act === 'kv' ? 3 : 1.1), 5, dt);
+    this.yaw = still ? (act === 'stage' ? rad(-28) : 0) : cut ? home : this.yaw + this.spin * dt;
+    this.mark.rotation.y = this.yaw;
+    this.mark.visible = !deep && !paper;
 
-  return {
-    group,
-    update,
-    setAspect: (aspect) => title.scale.setScalar(Math.min(1, aspect * 1.3)),
-    background,
-    dispose: () => {
-      for (const d of disposables) d.dispose();
-      for (const tex of projectTextures) tex.dispose();
-    },
-  };
+    // Project screens ride a helix around the X. Each creeps along during its beat, then the ring moves on by one.
+    // The first one waits faintly at the right, the last one leaves to the left.
+    const near = projectIndex(s, n), away = s < WORKS.in ? -1 : s >= WORKS.out ? 1 : 0;
+    this.slot = go(this.slot, near + RING.wait * away + RING.drift * (s - WORKS.in - (near + 0.55) * WORKS.beat), 4.5);
+    this.shown = go(this.shown, away < 0 ? 1.05 * clamp01(s - WORKS.in + 0.25) : 1 - away, away > 0 ? 5 : 8);
+    this.screens.forEach((m, i) => {
+      const o = i - this.slot, r = RING.r + RING.grow * Math.abs(o);
+      m.visible = this.shown > 0.01 && Math.abs(o) < 1.9;
+      m.position.set(RING.x + r * Math.sin(RING.step * o), RING.y - RING.rise * o, r * Math.cos(RING.step * o));
+      m.rotation.y = RING.yaw * o;
+      m.material.uniforms.uOpacity.value = this.shown * clamp01(2.4 - Math.abs(o));
+      m.material.uniforms.uTurn.value = o;
+    });
+
+    this.updateServices(s, t, tan, cut, still, dt);
+  }
+
+  /** Everything after the flash. s = scroll clock with its lag, tan = half the view height at distance 1. */
+  private updateServices(s: number, t: number, tan: number, cut: boolean, still: boolean, dt: number) {
+    const on = this.act === 'services';
+    this.black = on && s > SERVICES.dark;
+    this.burst.visible = on && !still && s < 19.45;
+    this.panels.forEach((m) => { m.visible = on && !this.black; });
+    if (!on) {
+      this.arrived = t;
+      return;
+    }
+
+    // Arrival: white falls through yellow and green while the lens relaxes, and SERVICES slides past.
+    const b = this.burst.material.uniforms;
+    b.uFold.value = 2.7 * Math.exp(-((Math.max(0, s - 19.247) / 0.075) ** 2));
+    b.uGain.value = 4.1 * Math.exp(-17 * (s - 19.263)) * ease((19.45 - s) / 0.07);
+    b.uHaze.value = 3.2 * clamp01((19.257 - s) / 0.07) ** 1.4;
+    b.uTint.value = clamp01((19.332 - s) / 0.085);
+    const w = this.backdrop.material.uniforms;
+    w.uWord.value = still ? 0 : 0.522 * THREE.MathUtils.clamp(19.812 - s, 0, 0.62);
+    w.uSlide.value = 20 + 5 * (t - this.arrived);
+    w.uTaper.value = 0.0113 * THREE.MathUtils.clamp(s - 19.41, 0, 0.4);
+
+    // The lights on the wall change with the panel, at once, together with the copy (which does not trail the scroll).
+    const at = s >= SERVICES.page - 0.05 ? 2 : s >= SERVICES.second - 0.05 ? 1 : 0;
+    w.tLamps.value = this.lamps[at];
+    w.uGrow.value = 0.42 * Math.max(0, s - SERVICES.page);
+
+    // Panels creep along the track with the scroll and move on one slot per beat.
+    const slot = SLOT.step * at + 0.85 * Math.max(0, s - [20.289, 21.859, 23.45][at]);
+    this.slide = cut ? slot : damp(this.slide, slot, 4.8, dt);
+    // The first one swings in from the side, the last one flattens until it covers the screen.
+    const swing = 3.5 * Math.max(0, 19.827 - s), pivot = Math.min(1.02, 0.56 + 1.5 * (s - 19.347));
+    const fill = 1 - (1 - clamp01((s - SERVICES.page) / 1.3)) ** 2.2, close = Math.min(1, 1.7778 / this.aspect) / (2 * tan);
+    this.panels.forEach((m, i) => {
+      const left = SLOT.first + SLOT.step * i - this.slide, flat = i === 2 ? fill : 0;
+      m.visible &&= left > -2.9 && left < 3.4;
+      if (!m.visible) return;
+      const pos = m.geometry.getAttribute('position') as THREE.BufferAttribute;
+      for (let j = 0; j <= PANEL_COLS; j++) {
+        const k = j / PANEL_COLS, x = lerp(table(TRACK.t, TRACK.x, left + SLOT.w * k), (k - 0.5) * 1.7778, flat);
+        const depth = lerp(table(TRACK.x, TRACK.depth, x), close, flat) + (i ? 0 : swing * (pivot - k));
+        for (const row of [0, 1]) pos.setXYZ(row * (PANEL_COLS + 1) + j, x * PANEL_H, (0.5 - row) * PANEL_H, 1 / this.inv - depth * PANEL_H);
+      }
+      pos.needsUpdate = true;
+      const p = m.material.uniforms;
+      p.uOpacity.value = i || still ? 1 : clamp01(1 - (19.637 - s) * 1.63);
+      p.uFlat.value = flat;
+      p.uFade.value = 1 - clamp01((s - 25) / (SERVICES.dark - 25));
+    });
+  }
+
+  render(renderer: THREE.WebGLRenderer) {
+    if (this.black) {
+      renderer.setRenderTarget(null);
+      renderer.clear();
+      return;
+    }
+    if (this.wall.visible) {
+      if (this.leds.visible) {
+        renderer.setRenderTarget(this.led);
+        renderer.render(this.content, this.flatCam);
+      }
+      if (this.mark.visible || this.burst.visible) {
+        this.wallMat.uniforms.uDots.value = 0;
+        // The gain of the glass would make the grid lines and markers behind it too strong.
+        const glass = this.mark.visible, { uLine, uMark } = this.gridMat.uniforms, line = uLine.value, mark = uMark.value;
+        this.gridMat.uniforms.uPx.value = this.lite ? 0.8 : 1;
+        if (glass) { uLine.value *= 0.6; uMark.value *= 0.2; }
+        // The glass magnifies the wall by 3%, not the letters right behind it.
+        this.title.scale.multiplyScalar(1 / 1.03);
+        this.camera.layers.set(1);
+        renderer.setRenderTarget(this.behind);
+        renderer.render(this.world, this.camera);
+        this.camera.layers.set(0);
+        uLine.value = line;
+        uMark.value = mark;
+        this.title.scale.multiplyScalar(1.03);
+      }
+      this.wallMat.uniforms.uDots.value = 1;
+      this.gridMat.uniforms.uPx.value = Math.max(1, this.px);
+    }
+    renderer.setRenderTarget(this.opening ? this.picture : null);
+    renderer.render(this.world, this.camera);
+    if (!this.opening) return;
+    renderer.setRenderTarget(null);
+    renderer.render(this.bent, this.flatCam);
+  }
+
+  dispose() {
+    for (const x of this.trash) x.dispose();
+  }
 }

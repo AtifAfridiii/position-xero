@@ -1,21 +1,11 @@
 import * as THREE from 'three';
 
 export class AssetManager {
-  private readonly textureLoader: THREE.TextureLoader;
+  private readonly textureLoader = new THREE.TextureLoader();
   private readonly maxAnisotropy: number;
   private readonly disposables: THREE.Texture[] = [];
 
-  constructor(
-    renderer: THREE.WebGLRenderer,
-    onProgress?: (percent: number, label: string) => void,
-  ) {
-    const manager = new THREE.LoadingManager();
-    manager.onProgress = (_url, loaded, total) => {
-      if (onProgress && total > 0) {
-        onProgress(Math.round((loaded / total) * 100), `Loading 3D assets (${loaded}/${total})`);
-      }
-    };
-    this.textureLoader = new THREE.TextureLoader(manager);
+  constructor(renderer: THREE.WebGLRenderer) {
     this.maxAnisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 8);
   }
 
@@ -24,7 +14,7 @@ export class AssetManager {
       this.textureLoader.load(
         url,
         (tex) => {
-          tex.colorSpace = THREE.SRGBColorSpace;
+          tex.colorSpace = THREE.NoColorSpace;
           tex.anisotropy = this.maxAnisotropy;
           tex.needsUpdate = true;
           this.disposables.push(tex);
@@ -118,7 +108,7 @@ export class AssetManager {
     }
 
     const tex = new THREE.CanvasTexture(canvas);
-    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.colorSpace = THREE.NoColorSpace;
     tex.anisotropy = this.maxAnisotropy;
     tex.needsUpdate = true;
     this.disposables.push(tex);

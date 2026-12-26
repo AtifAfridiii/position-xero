@@ -1,5 +1,11 @@
 @import "tailwindcss";
 
+/* Breakpoints measured on the reference: one small layout up to 820px, and two reduced
+   desktop layouts for low windows (order matters: short wins over mid). */
+@custom-variant wide (@media (min-width: 821px));
+@custom-variant mid (@media (min-width: 821px) and (max-height: 980px));
+@custom-variant short (@media (min-width: 821px) and (max-height: 820px));
+
 :root {
   --bg: #05070a;
   --bg-elev: #0b0f14;
@@ -23,7 +29,6 @@
   html {
     background-color: var(--bg);
     color: var(--fg);
-    scroll-behavior: smooth;
     overflow-x: clip;
   }
 
@@ -33,7 +38,6 @@
     font-family: var(--font-sans-stack);
     overflow-x: clip;
     -webkit-font-smoothing: antialiased;
-    text-rendering: optimizeLegibility;
   }
 
   ::selection {
@@ -46,14 +50,20 @@
 [data-tone] {
   --ui-fg: #f2f5f7;
   --ui-muted: #a3aeb8;
-  --ui-rule: rgba(242, 245, 247, 0.3);
+  --ui-rail: #74818c;
+  --ui-rule: rgba(163, 174, 184, 0.385);
   --ui-accent: #2ee6ff;
+  --ui-idle: rgb(42 42 44);
+  --ui-fill: rgb(125 126 128);
 }
 [data-tone="light"] {
-  --ui-fg: #10161c;
-  --ui-muted: #3a454f;
-  --ui-rule: rgba(16, 22, 28, 0.6);
+  --ui-fg: #05070a;
+  --ui-muted: rgba(5, 7, 10, 0.55);
+  --ui-rail: #3a454f;
+  --ui-rule: #1a2129;
   --ui-accent: #ff6a1f;
+  --ui-idle: #1a2129;
+  --ui-fill: #1a2129;
 }
 
 .font-display {
@@ -72,9 +82,11 @@
 input[type="range"].px-slider {
   -webkit-appearance: none;
   appearance: none;
+  /* --p (0..1) is the value; the thumb centre travels from 7.5px to 100% - 7.5px. */
+  --at: calc(7.5px + (100% - 15px) * var(--p, 0));
   width: 100%;
-  height: 2px;
-  background: transparent;
+  height: 16px;
+  background: linear-gradient(90deg, #ff6a1f var(--at), rgba(16, 22, 28, 0.18) var(--at)) center / 100% 2px no-repeat;
   cursor: pointer;
 }
 
@@ -92,13 +104,13 @@ input[type="range"].px-slider::-webkit-slider-runnable-track {
 input[type="range"].px-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 14px;
-  height: 14px;
-  margin-top: -6px;
+  width: 15px;
+  height: 15px;
+  margin-top: -6.5px;
   border-radius: 9999px;
   background: #ff6a1f;
-  border: 2px solid #f2f5f7;
-  box-shadow: 0 0 0 1px rgba(16, 22, 28, 0.35);
+  border: 2px solid #fff;
+  box-shadow: 0 1px 4px rgba(16, 22, 28, 0.22);
   transition: transform 0.15s ease, background-color 0.15s ease;
 }
 
@@ -108,53 +120,313 @@ input[type="range"].px-slider:hover::-webkit-slider-thumb {
 }
 
 input[type="range"].px-slider::-moz-range-thumb {
-  width: 14px;
-  height: 14px;
+  width: 15px;
+  height: 15px;
+  box-sizing: border-box;
   border-radius: 9999px;
   background: #ff6a1f;
-  border: 2px solid #f2f5f7;
-  box-shadow: 0 0 0 1px rgba(16, 22, 28, 0.35);
+  border: 2px solid #fff;
+  box-shadow: 0 1px 4px rgba(16, 22, 28, 0.22);
   transition: transform 0.15s ease, background-color 0.15s ease;
 }
 
-/* Editorial overlay readable scrim without backdrop-filter over WebGL */
-.px-scrim-left {
-  background: linear-gradient(
-    90deg,
-    rgba(5, 7, 10, 0.88) 0%,
-    rgba(5, 7, 10, 0.62) 55%,
-    rgba(5, 7, 10, 0) 100%
-  );
+/* ── Pinned experience stage ───────────────────────────────────────────────
+   One sticky screen holds the canvas and every copy layer. ExperienceShell writes --o (0..1) and
+   data-on to each [data-layer] from the scroll clock in lib/sceneProgress.ts. */
+#experience-runway {
+  position: relative;
+  height: calc(2770vh + 100px);
+}
+#experience-stage {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow: clip;
+  isolation: isolate;
+}
+/* Shown instead of the canvas when WebGL is unavailable. */
+.px-fallback {
+  background:
+    radial-gradient(circle at 68% 36%, rgba(46, 230, 255, 0.14), transparent 42%),
+    radial-gradient(circle at 26% 74%, rgba(255, 106, 31, 0.08), transparent 44%),
+    var(--bg);
+}
+[data-tone="light"] .px-fallback {
+  background: radial-gradient(ellipse at center, #fff 60%, #dbeef6);
+}
+[data-layer] {
+  opacity: var(--o, 0);
+}
+/* Layers that switch at one scroll position are timed; the others follow the scroll. */
+.px-switch {
+  transition: opacity 0.5s ease;
+}
+.px-layer {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 100svh;
+  pointer-events: none;
+}
+[data-on] > *,
+.px-work.is-active > * {
+  pointer-events: auto;
+}
+.px-blur {
+  filter: blur(calc((1 - var(--o, 0)) * var(--blur, 8px)));
+}
+/* Services copy swaps with a short vertical slide. */
+.px-slide {
+  transition: opacity 0.3s ease;
+}
+.px-slide[data-on] {
+  transition: opacity 0.48s cubic-bezier(0.33, 1, 0.68, 1);
+}
+.px-slide > * {
+  transform: translateY(calc((1 - var(--o, 0)) * 24px));
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.px-scrim-right {
-  background: linear-gradient(
-    270deg,
-    rgba(5, 7, 10, 0.88) 0%,
-    rgba(5, 7, 10, 0.62) 55%,
-    rgba(5, 7, 10, 0) 100%
-  );
+/* Dark panel behind copy that sits over the scene: runs from the screen edge, fades to the right. */
+.px-shade {
+  isolation: isolate;
 }
-
-.px-scrim-band {
-  background: rgba(5, 7, 10, 0.78);
+.px-shade::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: var(--st, -40px);
+  bottom: var(--sb, -40px);
+  left: -6vw;
+  right: -8px;
+  background: linear-gradient(90deg, rgb(6 7 11 / 0.96) 20%, rgb(6 7 11 / 0.55) 50%, transparent);
 }
-
-@media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
+@media (min-width: 821px) {
+  .px-shade::before {
+    left: -5vw;
   }
 }
 
-/* Project captions share one pinned layer; ScrollTrigger toggles the active one. */
-.px-work {
-  opacity: 0;
-  visibility: hidden;
-  transform: translateY(16px);
-  transition: opacity 0.45s ease, transform 0.45s ease, visibility 0.45s;
+/* The light sections write themselves in with the scroll. --d is how far the pen is; the short transition makes it trail
+   the scroll a little. Titles: the outline draws first, then the fill arrives. */
+.px-drawn text {
+  font: 600 75.2px var(--font-display-stack);
+  letter-spacing: -0.01em;
+  fill: #1a2129;
+  fill-opacity: clamp(0, (var(--d, 0) - 0.575) / 0.425, 1);
+  stroke: #1a2129;
+  stroke-width: 1.2;
+  stroke-dasharray: 500;
+  stroke-dashoffset: calc(500px * (1 - var(--d, 0)));
+  transition: stroke-dashoffset 0.3s linear, fill-opacity 0.3s linear;
 }
-.px-work.is-active {
+.px-written {
+  opacity: var(--d, 0);
+  transition: opacity 0.3s linear;
+}
+.px-row {
+  opacity: clamp(0, (var(--d, 0) - var(--at)) * 999, 1);
+  transition: opacity 0.6s cubic-bezier(0.33, 1, 0.68, 1);
+}
+
+/* Project captions share one spot; the shell marks the current one. The name swaps first, the rest crossfades. */
+.px-work > *,
+.px-work::before {
+  opacity: 0;
+  transition: opacity 0.32s ease-in-out;
+}
+.px-work.is-active > *,
+.px-work.is-active::before {
   opacity: 1;
-  visibility: visible;
-  transform: none;
+  transition: opacity 0.5s ease 0.3s;
+}
+.px-work.is-active > h2 {
+  transition-delay: 0s;
+}
+
+/* Cognexa: --o is the progress of the whole beat. The copy fades in first, then the frame (a hairline box
+   with open corners) closes in from the screen edges while the ground lifts from black. */
+.px-cognexa {
+  opacity: 1;
+  background: rgb(5 7 10 / clamp(0, (var(--o, 0) - 0.28) / 0.7, 1));
+}
+.px-cognexa > * {
+  opacity: clamp(0, (var(--o, 0) - 0.1) / 0.55, 1);
+}
+.px-frame {
+  position: absolute;
+  inset: calc(63px * clamp(0, (var(--o, 0) - 0.42) / 0.56, 1));
+}
+.px-frame::before,
+.px-frame::after {
+  content: "";
+  position: absolute;
+  border: 0 solid rgb(72 112 115);
+}
+.px-frame::before {
+  inset: 0 7px;
+  border-block-width: 1px;
+}
+.px-frame::after {
+  inset: 7px 0;
+  border-inline-width: 1px;
+}
+
+/* No script: the copy reads as a plain page. */
+/*
+ * Loading screen: a plan of the X is drawn on a black sheet, the line is typed over stand-in letters, the X is
+ * inked. Then the sheet clears to the same plan filling the window, faintly, while the scene opens behind it.
+ */
+.px-loader {
+  --hair: 0.9; /* one pixel in units of the 1000 by 800 sheet */
+  background: #05070a;
+  /* If the scripts never arrive the page still shows. */
+  animation: px-out 0.3s 14s forwards;
+}
+.px-loader[data-opening] {
+  background: none;
+  pointer-events: none;
+}
+.px-sheet {
+  -webkit-mask-image: linear-gradient(90deg, transparent 10%, #000 18%, #000 82%, transparent 90%);
+  mask-image: linear-gradient(90deg, transparent 10%, #000 18%, #000 82%, transparent 90%);
+}
+.px-plan {
+  fill: none;
+  stroke: #fff;
+  stroke-width: calc(1px * var(--hair));
+}
+.px-plan [pathLength] {
+  stroke-dasharray: 1 1;
+  animation: px-draw 0.16s linear both;
+}
+.px-plan .px-plan-dash {
+  stroke-dasharray: calc(4px * var(--hair)) calc(4px * var(--hair));
+  animation: px-in 0.16s 0.08s both;
+}
+.px-plan .px-plan-ink {
+  stroke-width: calc(1.35px * var(--hair));
+}
+.px-plan [data-mark] {
+  animation-delay: 0.8s;
+  animation-duration: 0.3s;
+}
+.px-plan-cover,
+.px-plan-cover * {
+  animation: none !important;
+}
+.px-typed {
+  animation: px-type 0.6s steps(45) 0.25s both;
+}
+.px-stand-in {
+  animation:
+    px-in 0.01s 0.1s both,
+    px-untype 0.6s steps(45) 0.25s forwards;
+}
+.px-loader[data-opening] :is(.px-sheet, .px-tagline) {
+  opacity: 0;
+  transition: opacity 0.1s;
+}
+.px-loader[data-opening] .px-plan-cover {
+  animation: px-out 0.25s 0.33s forwards !important;
+}
+[data-phase='load'] .px-enter {
+  animation: px-in 0.3s 14s both;
+}
+[data-phase='open'] .px-enter {
+  animation: px-enter 0.5s linear 0.5s both;
+}
+[data-phase='open'] .px-enter [data-layer='cue'] {
+  animation: px-enter 0.4s linear 0.9s both;
+}
+@keyframes px-enter {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes px-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes px-out {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+@keyframes px-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+@keyframes px-type {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+@keyframes px-untype {
+  from {
+    clip-path: inset(0 0 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 100%);
+  }
+}
+@media (max-width: 1100px) and (max-aspect-ratio: 5/4) {
+  .px-loader {
+    --hair: 1.3;
+  }
+}
+@media (max-width: 600px) {
+  .px-loader {
+    --hair: 2.5;
+  }
+}
+
+@media (scripting: none) {
+  .px-loader {
+    display: none;
+  }
+  [data-phase] .px-enter {
+    animation: none;
+  }
+  #experience-runway,
+  #experience-stage,
+  .px-layer {
+    position: static;
+    height: auto;
+  }
+  [data-layer] {
+    --o: 1;
+    --d: 1;
+  }
+  .px-work > * {
+    opacity: 1;
+  }
+  .px-layer * {
+    position: static;
+  }
+  .px-layer {
+    padding: 48px 6vw;
+    color: var(--fg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .px-loader *,
+  [data-phase='open'] .px-enter {
+    animation: none !important;
+  }
+  .px-stand-in,
+  .px-plan-cover {
+    visibility: hidden;
+  }
+  .px-slide > *,
+  .px-frame {
+    transform: none;
+    transition: none;
+  }
 }
