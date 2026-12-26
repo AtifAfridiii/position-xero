@@ -13,7 +13,7 @@ export function ChapterRail({ activeChapter, visible }: ChapterRailProps) {
   return (
     <nav
       aria-label="Experience chapters"
-      className={`fixed bottom-[32px] left-[4vw] z-[100] hidden gap-[28px] transition-[opacity,visibility] duration-300 ease-[ease] wide:flex ${
+      className={`fixed bottom-[32px] left-[4vw] z-[100] hidden gap-[28px] transition-[opacity,visibility] duration-300 ease-[ease] wide:flex flat:hidden ${
         visible ? '' : 'invisible opacity-0'
       }`}
     >

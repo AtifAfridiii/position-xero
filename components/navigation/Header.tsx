@@ -30,7 +30,7 @@ export function Header({ hidden, compact }: HeaderProps) {
       >
         <div
           className={`flex items-center justify-between gap-8 px-[16px] wide:px-[50px] ${
-            compact ? 'h-[64px] wide:h-[75px]' : 'h-[92px] wide:h-[120px]'
+            compact ? 'h-[64px] wide:h-[75px] flat:h-[56px]' : 'h-[92px] wide:h-[120px] flat:h-[60px]'
           }`}
         >
           <a
@@ -92,7 +92,7 @@ export function Header({ hidden, compact }: HeaderProps) {
           aria-modal="true"
           aria-label="Mobile navigation"
           onKeyDown={(e) => e.key === 'Escape' && setMenuOpen(false)}
-          className="fixed inset-0 z-[110] flex flex-col justify-between bg-[#05070A] px-6 py-8 wide:hidden"
+          className="fixed inset-0 z-[110] flex flex-col justify-between gap-6 overflow-y-auto bg-[#05070A] px-6 py-8 wide:hidden flat:gap-4 flat:py-4"
         >
           <div className="flex items-center justify-between">
             <span className="font-display text-sm font-bold tracking-[0.16em] text-[#F2F5F7]">
@@ -109,7 +109,7 @@ export function Header({ hidden, compact }: HeaderProps) {
             </button>
           </div>
 
-          <nav aria-label="Mobile primary" className="flex flex-col gap-5">
+          <nav aria-label="Mobile primary" className="flex flex-col gap-5 flat:grid flat:grid-cols-2 flat:gap-x-8 flat:gap-y-3">
             {NAV_LINKS.map((link) => (
               <a
                 key={link.label}
